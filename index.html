@@ -1,0 +1,2053 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title id="page-title-tag">台灣露營記錄地圖 | Taiwan Camping Log & Map</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- Leaflet.js CSS & JS (免費開源台灣地圖，免 API Key) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #f4f6f2;
+      color: #1f2937;
+      height: 100dvh;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* 手機版防止 iOS Safari 點擊輸入框自動放大畫面 */
+    @media (max-width: 767px) {
+      input[type="text"],
+      input[type="tel"],
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+    }
+
+    #app-main-title { touch-action: manipulation; }
+
+    /* 自訂捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #edf1ea;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #9eb396;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #6b8e61;
+    }
+
+    /* 備註欄位：支援斷行保留、自動向下延伸與垂直拖曳拉長 */
+    .note-auto-box {
+      width: 100%;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: break-word;
+      line-height: 1.65;
+      resize: vertical;
+    }
+
+    /* Leaflet 地圖容器高度與層級 */
+    #taiwan-map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* 自訂露營帳篷小圖示標記 */
+    .custom-tent-marker {
+      background: transparent;
+      border: none;
+    }
+    .tent-pin-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -100%);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      cursor: pointer;
+    }
+    .tent-pin-wrapper:hover,
+    .tent-pin-wrapper.active-pin {
+      transform: translate(-50%, -108%) scale(1.12);
+      z-index: 999 !important;
+    }
+    .tent-badge-label {
+      background: #1b4332;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+      border: 1.5px solid #ffffff;
+      margin-bottom: 2px;
+    }
+    .tent-pin-wrapper.active-pin .tent-badge-label {
+      background: #d97706;
+    }
+
+    /* Leaflet Popup 美化 */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18);
+      padding: 4px;
+    }
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      min-width: 225px;
+    }
+
+    /* 地圖點選座標時的十字準心游標 */
+    .picking-cursor {
+      cursor: crosshair !important;
+    }
+
+    /* 手機安全區域底部留白 */
+    .pb-safe {
+      padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="w-screen overflow-hidden flex flex-col">
+
+  <!-- ==================== 手機版頂部切換頁籤 (< 768px 顯示) ==================== -->
+  <nav class="md:hidden flex bg-[#1b4332] text-white text-sm font-bold shrink-0 shadow-md z-20">
+    <button id="tab-list-btn" type="button" class="flex-1 min-h-[48px] py-3 px-2 text-center flex items-center justify-center gap-1.5 transition cursor-pointer bg-[#2d6a4f] border-b-4 border-amber-400">📋 露營清單 (<span id="mobile-tab-count">0</span>)</button>
+    <button id="tab-map-btn" type="button" class="flex-1 min-h-[48px] py-3 px-2 text-center flex items-center justify-center gap-1.5 transition cursor-pointer opacity-85">🗺️ 台灣地圖</button>
+  </nav>
+
+  <main class="flex-1 flex min-h-0">
+    <section id="left-panel" class="flex md:flex w-full md:w-[420px] lg:w-[460px] shrink-0 flex-col min-h-0 border-r border-stone-300">
+      <!-- 左頁面頂部工具列（左上方圖示化新增按鈕、可雙擊編輯標題、圖示化匯出/匯入） -->
+      <header class="bg-[#1b4332] text-white px-4 py-3 flex items-center justify-between shadow-md shrink-0 gap-2">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <button
+            id="addBtn"
+            type="button"
+            title="新增"
+            aria-label="新增"
+            class="min-w-[44px] min-h-[44px] bg-amber-500 hover:bg-amber-400 active:scale-95 text-stone-950 font-extrabold p-2.5 rounded-xl shadow-md flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+          </button>
+
+          <div class="min-w-0 flex-1">
+            <h1
+              id="app-main-title"
+              title="雙擊標題可修改名稱"
+              class="text-base font-bold tracking-wide truncate cursor-pointer select-none hover:text-amber-300 transition"
+            >⛺ 台灣露營記錄地圖</h1>
+            <input
+              id="app-title-input"
+              type="text"
+              maxlength="30"
+              class="hidden w-full bg-white text-stone-900 text-sm font-bold px-2.5 py-1 rounded-lg border-2 border-amber-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- 圖示化 匯出 / 匯入 JSON 備份按鈕 -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="syncBtn" type="button" title="雲端同步" aria-label="雲端同步" class="min-w-[42px] min-h-[42px] bg-[#2d6a4f] rounded-xl border border-emerald-500/40 cursor-pointer">☁️</button>
+          <button
+            id="exportBtn"
+            type="button"
+            title="匯出"
+            aria-label="匯出"
+            class="min-w-[42px] min-h-[42px] bg-[#2d6a4f] hover:bg-emerald-700 active:scale-95 text-emerald-100 p-2 rounded-xl border border-emerald-500/40 transition cursor-pointer flex items-center justify-center"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4" />
+            </svg>
+          </button>
+          <label
+            title="匯入"
+            aria-label="匯入"
+            class="min-w-[42px] min-h-[42px] bg-[#2d6a4f] hover:bg-emerald-700 active:scale-95 text-emerald-100 p-2 rounded-xl border border-emerald-500/40 transition cursor-pointer flex items-center justify-center"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 16V4m0 0l-4 4m4-4l4 4" />
+            </svg>
+            <input type="file" id="import-json-input" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </header>
+
+      <!-- 搜尋與全台總覽工具列 -->
+      <div class="px-4 py-2.5 bg-[#edf2ea] border-b border-stone-200 flex items-center gap-2 shrink-0">
+        <div class="relative flex-1">
+          <input
+            type="text"
+            id="search-input"
+            placeholder="搜尋露營區、縣市、第幾露..."
+            class="w-full min-h-[42px] pl-9 pr-3 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          />
+          <svg class="w-4 h-4 text-stone-400 absolute left-3 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+          </svg>
+        </div>
+        <button
+          id="overviewBtn"
+          type="button"
+          title="檢視台灣全島所有露營點"
+          class="min-h-[42px] px-3 py-2 text-xs font-bold bg-white hover:bg-emerald-50 active:scale-95 text-emerald-900 border border-stone-300 rounded-xl shadow-xs transition shrink-0 cursor-pointer"
+        >
+          🇹🇼 全台總覽
+        </button>
+      </div>
+
+      <!-- 露營資料卡片列表區 -->
+      <div id="records-container" class="flex-1 overflow-y-auto p-3.5 space-y-3.5 pb-safe">
+        <!-- 由 JavaScript 動態渲染 -->
+      </div>
+    </section>
+
+    <!-- ==================== 右頁面：互動式台灣地圖 ==================== -->
+    <section id="right-panel" class="hidden md:flex flex-1 h-full relative flex-col bg-stone-200">
+
+      <!-- 地圖上方浮動狀態與選點按鈕 -->
+      <div class="absolute top-3 left-14 right-3 z-[500] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="bg-white/95 backdrop-blur-xs px-3.5 py-2 rounded-2xl shadow-md border border-stone-200 pointer-events-auto flex items-center gap-2 max-w-full">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse shrink-0"></span>
+          <span id="map-status-text" class="text-xs sm:text-sm font-bold text-emerald-950 truncate">台灣露營地圖總覽</span>
+        </div>
+
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button
+            id="btn-toggle-pick-pin"
+            type="button"
+            class="min-h-[42px] bg-white/95 hover:bg-amber-50 active:scale-95 text-stone-800 border border-stone-300 px-3.5 py-2 rounded-2xl shadow-md text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>📍 自行點選地圖設定地標</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 點選地標模式提示橫幅 -->
+      <div id="pin-pick-banner" class="hidden absolute top-16 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-[500] bg-amber-500 text-stone-950 px-4 py-2.5 rounded-2xl shadow-xl font-bold text-xs sm:text-sm flex items-center justify-between sm:justify-center gap-3 border-2 border-white">
+        <span>🎯 請直接在下方台灣地圖上「點一下」營區位置！</span>
+        <button id="cancel-pick-btn" type="button" class="min-h-[34px] bg-stone-900 text-white px-3 py-1 rounded-xl text-xs hover:bg-stone-700 shrink-0 cursor-pointer">
+          取消
+        </button>
+      </div>
+
+      <!-- Leaflet 台灣地圖容器 -->
+      <div id="taiwan-map"></div>
+
+      <!-- 手機版地圖左下角懸浮「← 返回露營清單」與「🇹🇼 全台總覽」快捷列 -->
+      <div class="md:hidden absolute bottom-6 left-3 right-3 z-[500] flex items-center justify-between gap-2 pointer-events-none pb-safe">
+        <button
+          id="mobile-back-list-btn"
+          type="button"
+          class="pointer-events-auto min-h-[46px] bg-[#1b4332] hover:bg-[#2d6a4f] active:scale-95 text-white font-bold px-4 py-2.5 rounded-2xl shadow-xl border border-emerald-400/40 flex items-center gap-1.5 text-sm cursor-pointer"
+        >
+          <span>← 返回露營清單</span>
+        </button>
+
+        <button
+          id="mobile-overview-btn"
+          type="button"
+          class="pointer-events-auto min-h-[46px] bg-white/95 hover:bg-emerald-50 active:scale-95 text-emerald-950 font-bold px-3.5 py-2.5 rounded-2xl shadow-xl border border-stone-300 flex items-center gap-1 text-xs cursor-pointer"
+        >
+          <span>🇹🇼 全台總覽</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div id="form-modal" class="hidden fixed inset-0 z-[9999] bg-black/55 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="bg-[#1b4332] text-white px-4 py-3 flex items-center justify-between shrink-0">
+        <h2 id="modal-title" class="font-bold">新增露營記錄</h2>
+        <button id="close-modal-x-btn" type="button" aria-label="關閉" class="w-10 h-10 cursor-pointer">✕</button>
+      </div>
+      <!-- 表單內容（由上到下指定欄位） -->
+      <form id="camping-form" class="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="edit-record-id" value="" />
+
+        <!-- 1）第幾露（僅限數字，提示語：請填數字） & 3）露營區名稱（maxlength="12"） -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+          <div>
+            <label for="field-nth" class="block text-sm font-bold text-stone-700 mb-1">
+              第幾露
+            </label>
+            <input
+              type="number"
+              id="field-nth"
+              min="1"
+              max="9999"
+              step="1"
+              inputmode="numeric"
+              required
+              placeholder="請填數字"
+              class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm font-semibold"
+            />
+          </div>
+
+          <div>
+            <label for="field-name" class="block text-sm font-bold text-stone-700 mb-1">
+              露營區名稱 <span class="text-xs font-normal text-stone-400">(限12字元)</span>
+            </label>
+            <input
+              type="text"
+              id="field-name"
+              maxlength="12"
+              required
+              placeholder="請輸入露營區名稱"
+              class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm font-semibold"
+            />
+          </div>
+        </div>
+
+        <!-- 2）露營日期（開始日期 + 結束日期 + 夜衝勾選框） -->
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <label class="block text-sm font-bold text-stone-700">
+              露營日期
+            </label>
+            <label for="field-night-rush" class="inline-flex items-center gap-2 text-sm font-bold text-amber-800 bg-amber-50 border border-amber-300 px-3 py-1 rounded-xl cursor-pointer select-none">
+              <input
+                type="checkbox"
+                id="field-night-rush"
+                class="w-4 h-4 accent-amber-600 rounded cursor-pointer"
+              />
+              <span>夜衝</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <span class="block text-xs text-stone-500 mb-1">開始日期</span>
+              <input
+                type="date"
+                id="field-start-date"
+                required
+                class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm bg-white"
+              />
+            </div>
+            <div>
+              <span class="block text-xs text-stone-500 mb-1">結束日期</span>
+              <input
+                type="date"
+                id="field-end-date"
+                required
+                class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm bg-white"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- 4）露營區地點：台灣 22 縣市 + 對應區鄉鎮市連動選單 -->
+        <div>
+          <label class="block text-sm font-bold text-stone-700 mb-1">
+            露營區地點
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <select
+              id="field-city"
+              required
+              class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
+            >
+              <option value="">請選擇縣市</option>
+            </select>
+
+            <select
+              id="field-district"
+              required
+              class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
+            >
+              <option value="">請先選縣市</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 5）露營區地址（地標與 Google 導航） + 搜尋座標 / 在地圖上點選精準位置 -->
+        <div>
+          <label for="field-address" class="block text-sm font-bold text-stone-700 mb-1">
+            露營區地址
+          </label>
+          <input
+            type="text"
+            id="field-address"
+            required
+            placeholder="請輸入完整露營區地址（如：南投縣仁愛鄉大同村仁和路170號）"
+            class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
+          />
+
+          <div class="mt-2 p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl flex flex-col gap-2.5">
+            <div class="text-xs text-emerald-950 leading-relaxed">
+              <span class="font-bold">座標狀態：</span>
+              <span id="coord-display" class="font-mono">尚未設定（儲存時將自動多策略解析地址）</span>
+              <input type="hidden" id="field-lat" value="" />
+              <input type="hidden" id="field-lng" value="" />
+            </div>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <button
+                id="search-address-coord-btn"
+                type="button"
+                class="min-h-[40px] flex-1 justify-center bg-sky-700 hover:bg-sky-800 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <span>🔍 依地址搜尋座標</span>
+              </button>
+              <button
+                id="pick-on-map-btn"
+                type="button"
+                class="min-h-[40px] flex-1 justify-center bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <span>📍 在地圖上點選精準位置</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 bg-amber-50 border-2 border-amber-400 rounded-xl">
+          <label for="field-paste-coord" class="block text-sm font-bold text-stone-800 mb-1">露營區座標（精確定位）</label>
+          <input type="text" id="field-paste-coord" placeholder="23.04180991719754, 120.66712987262224" class="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm bg-white border border-stone-300 rounded-xl" />
+          <p id="paste-coord-hint" class="mt-1 text-xs font-bold" aria-live="polite"></p>
+        </div>
+
+        <!-- 6）露營區電話（選填，有輸入才顯示並可點擊撥打） -->
+        <div>
+          <label for="field-phone" class="block text-sm font-bold text-stone-700 mb-1">
+            露營區電話
+          </label>
+          <input
+            type="tel"
+            id="field-phone"
+            placeholder="輸入電話後可點擊撥打（可留空）"
+            class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
+          />
+        </div>
+
+        <!-- 7）備註（移除多餘提示語，預設顯示3行高度，支援自行往下拉長與斷行自動延伸） -->
+        <div>
+          <label for="field-notes" class="block text-sm font-bold text-stone-700 mb-1">
+            備註
+          </label>
+          <textarea
+            id="field-notes"
+            rows="3"
+            class="note-auto-box min-h-[84px] px-3.5 py-2.5 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm bg-amber-50/40"
+          ></textarea>
+        </div>
+
+        <!-- 確定與取消按鈕 -->
+        <div class="pt-3 border-t border-stone-200 flex items-center justify-end gap-3">
+          <button
+            id="cancel-modal-btn"
+            type="button"
+            class="min-h-[46px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-semibold text-sm hover:bg-stone-100 active:scale-95 transition cursor-pointer"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            id="btn-submit-form"
+            class="min-h-[46px] flex-1 sm:flex-none px-7 py-2.5 rounded-xl bg-[#1b4332] hover:bg-[#2d6a4f] active:scale-95 text-white font-bold text-sm shadow-md transition cursor-pointer"
+          >
+            確定
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 自訂刪除確認對話框 (z-[10000]) ==================== -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-[10000] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-stone-200 space-y-4">
+      <h3 class="text-base font-bold text-stone-900">確定要刪除這筆露營紀錄嗎？</h3>
+      <p id="delete-modal-desc" class="text-sm text-stone-600">刪除後地圖上的營區標記也會一併移除。</p>
+      <div class="flex justify-end gap-2.5 pt-2">
+        <button id="cancel-delete-btn" type="button" class="min-h-[40px] px-4 py-2 rounded-xl border border-stone-300 text-sm font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer">
+          取消
+        </button>
+        <button id="confirm-delete-btn" type="button" class="min-h-[40px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-sm font-bold text-white cursor-pointer">
+          確定刪除
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 自訂提示訊息 Toast (z-[11000]) ==================== -->
+  <div id="toast-box" class="hidden fixed bottom-6 right-6 z-[11000] bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium flex items-center gap-2 transition-all">
+    <span id="toast-message">訊息通知</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 台灣全 22 縣市與完整區鄉鎮市資料庫
+    // =========================================================================
+    const TAIWAN_DATA = {
+      "台北市": {
+        center: [25.0330, 121.5654],
+        districts: ["中正區", "大同區", "中山區", "松山區", "大安區", "萬華區", "信義區", "士林區", "北投區", "內湖區", "南港區", "文山區"]
+      },
+      "新北市": {
+        center: [25.0169, 121.4627],
+        districts: ["板橋區", "三重區", "中和區", "永和區", "新莊區", "新店區", "樹林區", "鶯歌區", "三峽區", "淡水區", "汐止區", "瑞芳區", "土城區", "蘆洲區", "五股區", "泰山區", "林口區", "深坑區", "石碇區", "坪林區", "三芝區", "石門區", "八里區", "平溪區", "雙溪區", "貢寮區", "金山區", "萬里區", "烏來區"]
+      },
+      "基隆市": {
+        center: [25.1276, 121.7392],
+        districts: ["仁愛區", "信義區", "中正區", "中山區", "安樂區", "暖暖區", "七堵區"]
+      },
+      "桃園市": {
+        center: [24.9936, 121.3010],
+        districts: ["桃園區", "中壢區", "大溪區", "楊梅區", "蘆竹區", "大園區", "龜山區", "八德區", "龍潭區", "平鎮區", "新屋區", "觀音區", "復興區"]
+      },
+      "新竹市": {
+        center: [24.8138, 120.9675],
+        districts: ["東區", "北區", "香山區"]
+      },
+      "新竹縣": {
+        center: [24.8387, 121.0177],
+        districts: ["竹北市", "竹東鎮", "新埔鎮", "關西鎮", "湖口鄉", "新豐鄉", "芎林鄉", "橫山鄉", "北埔鄉", "寶山鄉", "峨眉鄉", "尖石鄉", "五峰鄉"]
+      },
+      "苗栗縣": {
+        center: [24.5602, 120.8214],
+        districts: ["苗栗市", "頭份市", "竹南鎮", "後龍鎮", "通霄鎮", "苑裡鎮", "卓蘭鎮", "造橋鄉", "西湖鄉", "頭屋鄉", "公館鄉", "銅鑼鄉", "三義鄉", "大湖鄉", "獅潭鄉", "三灣鄉", "南庄鄉", "泰安鄉"]
+      },
+      "台中市": {
+        center: [24.1477, 120.6736],
+        districts: ["中區", "東區", "南區", "西區", "北區", "北屯區", "西屯區", "南屯區", "太平區", "大里區", "霧峰區", "烏日區", "豐原區", "后里區", "石岡區", "東勢區", "和平區", "新社區", "潭子區", "大雅區", "神岡區", "大肚區", "沙鹿區", "龍井區", "梧棲區", "清水區", "大甲區", "外埔區", "大安區"]
+      },
+      "彰化縣": {
+        center: [24.0518, 120.5161],
+        districts: ["彰化市", "員林市", "和美鎮", "鹿港鎮", "溪湖鎮", "二林鎮", "田中鎮", "北斗鎮", "花壇鄉", "芬園鄉", "大村鄉", "永靖鄉", "伸港鄉", "線西鄉", "福興鄉", "秀水鄉", "埔心鄉", "埔鹽鄉", "大城鄉", "芳苑鄉", "竹塘鄉", "社頭鄉", "二水鄉", "田尾鄉", "埤頭鄉", "溪州鄉"]
+      },
+      "南投縣": {
+        center: [23.9609, 120.9718],
+        districts: ["南投市", "埔里鎮", "草屯鎮", "竹山鎮", "集集鎮", "名間鄉", "鹿谷鄉", "中寮鄉", "魚池鄉", "國姓鄉", "水里鄉", "信義鄉", "仁愛鄉"]
+      },
+      "雲林縣": {
+        center: [23.7092, 120.4313],
+        districts: ["斗六市", "斗南鎮", "虎尾鎮", "西螺鎮", "土庫鎮", "北港鎮", "古坑鄉", "大埤鄉", "莿桐鄉", "林內鄉", "二崙鄉", "崙背鄉", "麥寮鄉", "東勢鄉", "褒忠鄉", "臺西鄉", "元長鄉", "四湖鄉", "口湖鄉", "水林鄉"]
+      },
+      "嘉義市": {
+        center: [23.4801, 120.4491],
+        districts: ["東區", "西區"]
+      },
+      "嘉義縣": {
+        center: [23.4518, 120.2555],
+        districts: ["太保市", "朴子市", "布袋鎮", "大林鎮", "民雄鄉", "溪口鄉", "新港鄉", "六腳鄉", "東石鄉", "義竹鄉", "鹿草鄉", "水上鄉", "中埔鄉", "竹崎鄉", "梅山鄉", "番路鄉", "大埔鄉", "阿里山鄉"]
+      },
+      "台南市": {
+        center: [22.9997, 120.2270],
+        districts: ["中西區", "東區", "南區", "北區", "安平區", "安南區", "永康區", "歸仁區", "新化區", "左鎮區", "玉井區", "楠西區", "南化區", "仁德區", "關廟區", "龍崎區", "官田區", "麻豆區", "佳里區", "西港區", "七股區", "將軍區", "學甲區", "北門區", "新營區", "後壁區", "白河區", "東山區", "六甲區", "下營區", "柳營區", "鹽水區", "善化區", "大內區", "山上區", "新市區", "安定區"]
+      },
+      "高雄市": {
+        center: [22.6273, 120.3014],
+        districts: ["楠梓區", "左營區", "鼓山區", "三民區", "鹽埕區", "前金區", "新興區", "苓雅區", "前鎮區", "旗津區", "小港區", "鳳山區", "大寮區", "鳥松區", "林園區", "仁武區", "大樹區", "大社區", "岡山區", "路竹區", "橋頭區", "梓官區", "彌陀區", "永安區", "燕巢區", "田寮區", "阿蓮區", "茄萣區", "湖內區", "旗山區", "美濃區", "內門區", "杉林區", "甲仙區", "六龜區", "茂林區", "桃源區", "那瑪夏區"]
+      },
+      "屏東縣": {
+        center: [22.5519, 120.5487],
+        districts: ["屏東市", "潮州鎮", "東港鎮", "恆春鎮", "萬丹鄉", "長治鄉", "麟洛鄉", "九如鄉", "里港鄉", "鹽埔鄉", "高樹鄉", "萬巒鄉", "內埔鄉", "竹田鄉", "新埤鄉", "枋寮鄉", "新園鄉", "崁頂鄉", "林邊鄉", "南州鄉", "佳冬鄉", "琉球鄉", "車城鄉", "滿州鄉", "枋山鄉", "三地門鄉", "霧臺鄉", "瑪家鄉", "泰武鄉", "來義鄉", "春日鄉", "獅子鄉", "牡丹鄉"]
+      },
+      "宜蘭縣": {
+        center: [24.7021, 121.7378],
+        districts: ["宜蘭市", "羅東鎮", "蘇澳鎮", "頭城鎮", "礁溪鄉", "壯圍鄉", "員山鄉", "冬山鄉", "五結鄉", "三星鄉", "大同鄉", "南澳鄉"]
+      },
+      "花蓮縣": {
+        center: [23.9871, 121.6015],
+        districts: ["花蓮市", "鳳林鎮", "玉里鎮", "新城鄉", "吉安鄉", "壽豐鄉", "光復鄉", "豐濱鄉", "瑞穗鄉", "富里鄉", "秀林鄉", "萬榮鄉", "卓溪鄉"]
+      },
+      "台東縣": {
+        center: [22.7583, 121.1444],
+        districts: ["臺東市", "成功鎮", "關山鎮", "卑南鄉", "鹿野鄉", "池上鄉", "東河鄉", "長濱鄉", "太麻里鄉", "大武鄉", "綠島鄉", "海端鄉", "延平鄉", "金峰鄉", "達仁鄉", "蘭嶼鄉"]
+      },
+      "澎湖縣": {
+        center: [23.5711, 119.5793],
+        districts: ["馬公市", "湖西鄉", "白沙鄉", "西嶼鄉", "望安鄉", "七美鄉"]
+      },
+      "金門縣": {
+        center: [24.4493, 118.3767],
+        districts: ["金城鎮", "金沙鎮", "金湖鎮", "金寧鄉", "烈嶼鄉", "烏坵鄉"]
+      },
+      "連江縣": {
+        center: [26.1505, 119.9499],
+        districts: ["南竿鄉", "北竿鄉", "莒光鄉", "東引鄉"]
+      }
+    };
+
+    // 常見熱門露營鄉鎮精準座標對照表
+    const DISTRICT_COORDS = {
+      "南投縣仁愛鄉": [24.0435, 121.1568],
+      "南投縣魚池鄉": [23.8654, 120.9161],
+      "南投縣信義鄉": [23.6989, 120.8548],
+      "南投縣鹿谷鄉": [23.7458, 120.7525],
+      "南投縣國姓鄉": [24.0427, 120.8583],
+      "南投縣埔里鎮": [23.9663, 120.9695],
+      "新竹縣尖石鄉": [24.7058, 121.2025],
+      "新竹縣五峰鄉": [24.6248, 121.1032],
+      "苗栗縣泰安鄉": [24.4426, 120.9175],
+      "苗栗縣南庄鄉": [24.5996, 121.0014],
+      "苗栗縣三義鄉": [24.3885, 120.7618],
+      "台中市和平區": [24.2528, 121.0152],
+      "台中市新社區": [24.2345, 120.8091],
+      "桃園市復興區": [24.8195, 121.3516],
+      "新北市烏來區": [24.8647, 121.5511],
+      "宜蘭縣大同鄉": [24.6754, 121.6062],
+      "宜蘭縣南澳鄉": [24.4648, 121.7975],
+      "嘉義縣阿里山鄉": [23.5101, 120.8031],
+      "花蓮縣壽豐鄉": [23.9245, 121.5112]
+    };
+
+    // =========================================================================
+    // 2. 全域狀態與安全儲存管理 (支援沙盒環境記憶體自動降級)
+    // =========================================================================
+    const STORAGE_KEY = "taiwan_camping_log_records_v4";
+    const TITLE_STORAGE_KEY = "taiwan_camping_log_title_v1";
+    const DEFAULT_APP_TITLE = "台灣露營記錄地圖";
+
+    const DEFAULT_RECORDS = [
+      {
+        id: "sample-1",
+        nth: 1,
+        startDate: "2026-04-18",
+        endDate: "2026-04-20",
+        nightRush: true,
+        name: "清境雲海露營區",
+        city: "南投縣",
+        district: "仁愛鄉",
+        address: "南投縣仁愛鄉大同村仁和路170號",
+        phone: "049-2802123",
+        notes: "高山夜景超美\n記得帶厚外套\n早晚溫差很大",
+        lat: 24.0435,
+        lng: 121.1568,
+        pinSource: "manual"
+      },
+      {
+        id: "sample-2",
+        nth: 2,
+        startDate: "2026-10-24",
+        endDate: "2026-10-25",
+        nightRush: false,
+        name: "泰安雲端秘境營",
+        city: "苗栗縣",
+        district: "泰安鄉",
+        address: "苗栗縣泰安鄉大興村高熊卡68號",
+        phone: "",
+        notes: "",
+        lat: 24.4426,
+        lng: 120.9175,
+        pinSource: "manual"
+      }
+    ];
+
+    let campingRecords = [];
+    let map = null;
+    const markersMap = {};
+    let isPinPickingMode = false;
+    let pinPickPurpose = null;
+    let currentAppTitle = DEFAULT_APP_TITLE;
+    let isMemoryFallback = false;
+    // 每次重新整理網頁時，expandedNotes 皆為空集合，確保備註自動收合
+    const expandedNotes = new Set();
+    let activeRecordId = null;
+    let pendingDeleteId = null;
+
+    // 格式化日期為「YYYY年M月D日」
+    function formatChineseDate(isoDateStr) {
+      if (!isoDateStr) return "";
+      const parts = String(isoDateStr).split("-");
+      if (parts.length !== 3) return isoDateStr;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      const d = parseInt(parts[2], 10);
+      if (isNaN(y) || isNaN(m) || isNaN(d)) return isoDateStr;
+      return `${y}年${m}月${d}日`;
+    }
+
+    // 格式化露營日期區間（如：2027年1月15日～2027年1月17日）
+    function formatCampingDateRange(record) {
+      const startText = formatChineseDate(record.startDate);
+      const endText = formatChineseDate(record.endDate || record.startDate);
+      if (startText && endText) {
+        return startText === endText ? startText : `${startText}～${endText}`;
+      }
+      return startText || endText || record.date || "";
+    }
+
+    // 依露營日期由近到遠排序（最近的日期在上，離現在比較久的日期在下）
+    function sortRecordsByDateDesc(records) {
+      return [...records].sort((a, b) => {
+        const aStart = a.startDate || a.date || "";
+        const bStart = b.startDate || b.date || "";
+        if (aStart !== bStart) {
+          return bStart.localeCompare(aStart);
+        }
+        const aEnd = a.endDate || aStart;
+        const bEnd = b.endDate || bStart;
+        if (aEnd !== bEnd) {
+          return bEnd.localeCompare(aEnd);
+        }
+        return (Number(b.nth) || 0) - (Number(a.nth) || 0);
+      });
+    }
+
+    // 讀取自訂主標題
+    function loadAppTitle() {
+      try {
+        const saved = window.localStorage.getItem(TITLE_STORAGE_KEY);
+        if (saved && saved.trim()) {
+          return saved.trim();
+        }
+      } catch (err) {
+        console.warn("讀取標題失敗:", err);
+      }
+      return DEFAULT_APP_TITLE;
+    }
+
+    // 儲存自訂主標題
+    function saveAppTitle(titleText) {
+      const clean = (titleText || "").trim() || DEFAULT_APP_TITLE;
+      currentAppTitle = clean;
+      applyAppTitleToUI();
+      try {
+        window.localStorage.setItem(TITLE_STORAGE_KEY, clean);
+      } catch (err) {
+        console.warn("儲存標題失敗:", err);
+      }
+      if (window.cloudPushTitle) window.cloudPushTitle();
+    }
+
+    function applyAppTitleToUI() {
+      const h1 = document.getElementById("app-main-title");
+      const titleTag = document.getElementById("page-title-tag");
+      if (h1) h1.textContent = `⛺ ${currentAppTitle}`;
+      if (titleTag) titleTag.textContent = `${currentAppTitle} | Taiwan Camping Log & Map`;
+    }
+
+    // 安全讀取儲存資料（避免沙盒限制或禁用 Cookie/Storage 時拋出例外）
+    function safeLoadRecords() {
+      try {
+        const storage = window.localStorage;
+        const raw = storage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            return sortRecordsByDateDesc(parsed);
+          }
+        }
+        const sortedDefault = sortRecordsByDateDesc(DEFAULT_RECORDS);
+        storage.setItem(STORAGE_KEY, JSON.stringify(sortedDefault));
+        return sortedDefault;
+      } catch (err) {
+        isMemoryFallback = true;
+        console.warn("localStorage 受限，已自動切換為記憶體儲存模式:", err);
+        return sortRecordsByDateDesc(DEFAULT_RECORDS);
+      }
+    }
+
+    // 套用雲端資料（不回寫雲端）
+    function applyCloudData(records, title) {
+      campingRecords = sortRecordsByDateDesc(records);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(campingRecords));
+        if (title) localStorage.setItem(TITLE_STORAGE_KEY, title);
+      } catch (e) {}
+      if (title) { currentAppTitle = title; applyAppTitleToUI(); }
+      renderRecordsList();
+      if (map) {
+        Object.keys(markersMap).forEach(id => { map.removeLayer(markersMap[id]); delete markersMap[id]; });
+        syncAllMarkersToMap();
+      }
+    }
+
+    // 安全寫入儲存資料
+    function safeSaveRecords(records) {
+      const sorted = sortRecordsByDateDesc(records);
+      campingRecords = sorted;
+      try {
+        if (!isMemoryFallback) {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
+        }
+      } catch (err) {
+        isMemoryFallback = true;
+        console.warn("寫入 localStorage 失敗，維持記憶體儲存:", err);
+      }
+      if (window.cloudPush) window.cloudPush();
+    }
+
+    // =========================================================================
+    // 3. DOMContentLoaded 優先綁定所有按鈕與表單事件（完全獨立於地圖初始化）
+    // =========================================================================
+    document.addEventListener("DOMContentLoaded", function () {
+      // 載入並套用主標題（支援雙擊編輯）
+      currentAppTitle = loadAppTitle();
+      applyAppTitleToUI();
+      initEditableTitle();
+
+      // 【優先 1】立即綁定「新增」按鈕與 Modal 開關事件，確保絕對有反應
+      const addBtn = document.getElementById("addBtn");
+      if (addBtn) {
+        addBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          openFormModal();
+        });
+      }
+
+      document.getElementById("close-modal-x-btn").addEventListener("click", closeFormModal);
+      document.getElementById("cancel-modal-btn").addEventListener("click", closeFormModal);
+      document.getElementById("camping-form").addEventListener("submit", handleFormSubmit);
+      document.getElementById("pick-on-map-btn").addEventListener("click", startPickFromModal);
+      document.getElementById("search-address-coord-btn").addEventListener("click", handleManualAddressLookup);
+
+      document.getElementById("field-paste-coord").addEventListener("input", function () {
+        const m = this.value.match(/!3d(2[1-6]\.\d+)!4d(1[12]\d\.\d+)/) || this.value.match(/(2[1-6]\.\d+)\s*[,，]\s*(1[12]\d\.\d+)/);
+        const hint = document.getElementById("paste-coord-hint");
+        if (m) {
+          updateCoordDisplay(+m[1], +m[2], "manual");
+          hint.textContent = "✅ 已套用座標，按「確定」儲存";
+        } else {
+          // 清空或格式錯誤時，取消先前的手動座標，改回依地址查詢
+          document.getElementById("field-lat").dataset.source = "none";
+          document.getElementById("coord-display").textContent = "尚未設定（儲存時將依地址查詢）";
+          hint.textContent = this.value.trim() ? "⚠️ 格式不符，請貼上「緯度, 經度」" : "";
+        }
+      });
+
+      // 第幾露僅允許輸入數字（過濾非數字字元）
+      const nthInput = document.getElementById("field-nth");
+      nthInput.addEventListener("input", function () {
+        this.value = this.value.replace(/[^\d]/g, "").slice(0, 4);
+      });
+
+      // 開始日期變更時，若結束日期為空或早於開始日期，自動同步結束日期
+      const startDateInput = document.getElementById("field-start-date");
+      const endDateInput = document.getElementById("field-end-date");
+      startDateInput.addEventListener("change", function () {
+        if (this.value && (!endDateInput.value || endDateInput.value < this.value)) {
+          endDateInput.value = this.value;
+        }
+      });
+
+      // 備註欄位：斷行或輸入時自動向下延伸高度
+      const notesTextarea = document.getElementById("field-notes");
+      notesTextarea.addEventListener("input", function () {
+        autoGrowTextarea(this);
+      });
+
+      // 點擊表單外部遮罩可關閉表單
+      document.getElementById("form-modal").addEventListener("click", function (e) {
+        if (e.target === this) closeFormModal();
+      });
+
+      // 縣市與鄉鎮市連動選單事件
+      document.getElementById("field-city").addEventListener("change", function () {
+        onCityChange();
+      });
+      document.getElementById("field-district").addEventListener("change", function () {
+        onDistrictChange();
+      });
+
+      // 搜尋、匯出、匯入、全台總覽按鈕事件
+      document.getElementById("search-input").addEventListener("input", renderRecordsList);
+      document.getElementById("exportBtn").addEventListener("click", exportRecordsJson);
+      document.getElementById("import-json-input").addEventListener("change", importRecordsJson);
+      document.getElementById("overviewBtn").addEventListener("click", function () {
+        resetMapOverview(true);
+      });
+
+      // 地圖點選地標模式按鈕事件
+      document.getElementById("btn-toggle-pick-pin").addEventListener("click", toggleQuickPinMode);
+      document.getElementById("cancel-pick-btn").addEventListener("click", cancelPinPickMode);
+
+      // 手機版分頁切換與返回按鈕事件
+      document.getElementById("tab-list-btn").addEventListener("click", function () {
+        switchMobileView("list");
+      });
+      document.getElementById("tab-map-btn").addEventListener("click", function () {
+        switchMobileView("map");
+      });
+      document.getElementById("mobile-back-list-btn").addEventListener("click", function () {
+        switchMobileView("list");
+      });
+      document.getElementById("mobile-overview-btn").addEventListener("click", function () {
+        resetMapOverview(false);
+      });
+
+      // 刪除確認對話框按鈕事件
+      document.getElementById("cancel-delete-btn").addEventListener("click", closeDeleteModal);
+      document.getElementById("confirm-delete-btn").addEventListener("click", confirmDeleteRecord);
+
+      // 【優先 2】初始化台灣 22 縣市選單與資料列表
+      initCityDropdown();
+      campingRecords = safeLoadRecords();
+      renderRecordsList();
+
+      // 【優先 3】獨立使用 try-catch 初始化 Leaflet 地圖，避免離線或套件載入延遲影響左側功能
+      try {
+        initTaiwanMap();
+        syncAllMarkersToMap();
+      } catch (mapErr) {
+        console.error("地圖初始化發生例外:", mapErr);
+        const statusText = document.getElementById("map-status-text");
+        if (statusText) statusText.textContent = "地圖載入受限，仍可正常新增與編輯紀錄";
+      }
+    });
+
+    // 雙擊主標題即可原地修改名稱
+    function initEditableTitle() {
+      const h1 = document.getElementById("app-main-title");
+      const input = document.getElementById("app-title-input");
+      if (!h1 || !input) return;
+
+      const commitTitle = () => {
+        if (input.classList.contains("hidden")) return;
+        saveAppTitle(input.value);
+        input.classList.add("hidden");
+        h1.classList.remove("hidden");
+        showToast("已更新標題名稱");
+      };
+
+      h1.addEventListener("dblclick", function (e) {
+        e.stopPropagation();
+        input.value = currentAppTitle;
+        h1.classList.add("hidden");
+        input.classList.remove("hidden");
+        input.focus();
+        input.select();
+      });
+
+      input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitTitle();
+        } else if (e.key === "Escape") {
+          input.classList.add("hidden");
+          h1.classList.remove("hidden");
+        }
+      });
+
+      input.addEventListener("blur", commitTitle);
+    }
+
+    // 備註欄位自動向下延伸（至少維持 3 行高度約 84px）
+    function autoGrowTextarea(el) {
+      if (!el) return;
+      if (el.scrollHeight > el.clientHeight) {
+        el.style.height = `${el.scrollHeight + 4}px`;
+      }
+    }
+
+    // =========================================================================
+    // 4. 台灣縣市與區鄉鎮市連動邏輯
+    // =========================================================================
+    function initCityDropdown() {
+      const citySelect = document.getElementById("field-city");
+      citySelect.innerHTML = '<option value="">請選擇縣市</option>';
+      Object.keys(TAIWAN_DATA).forEach(city => {
+        const opt = document.createElement("option");
+        opt.value = city;
+        opt.textContent = city;
+        citySelect.appendChild(opt);
+      });
+    }
+
+    function onCityChange(selectedDistrict = "") {
+      const city = document.getElementById("field-city").value;
+      const distSelect = document.getElementById("field-district");
+      distSelect.innerHTML = "";
+
+      if (!city || !TAIWAN_DATA[city]) {
+        distSelect.innerHTML = '<option value="">請先選縣市</option>';
+        return;
+      }
+
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = "";
+      defaultOpt.textContent = "請選擇區/鄉/鎮/市";
+      distSelect.appendChild(defaultOpt);
+
+      TAIWAN_DATA[city].districts.forEach(dist => {
+        const opt = document.createElement("option");
+        opt.value = dist;
+        opt.textContent = dist;
+        if (dist === selectedDistrict) opt.selected = true;
+        distSelect.appendChild(opt);
+      });
+
+      const currentSource = document.getElementById("field-lat").dataset.source;
+      if (currentSource !== "manual" && TAIWAN_DATA[city]) {
+        const [lat, lng] = TAIWAN_DATA[city].center;
+        updateCoordDisplay(lat, lng, "district");
+      }
+    }
+
+    function onDistrictChange() {
+      const city = document.getElementById("field-city").value;
+      const dist = document.getElementById("field-district").value;
+      const addrInput = document.getElementById("field-address");
+
+      if (city && dist) {
+        if (!addrInput.value.trim()) {
+          addrInput.value = `${city}${dist}`;
+        }
+        const currentSource = document.getElementById("field-lat").dataset.source;
+        if (currentSource !== "manual") {
+          const key = `${city}${dist}`;
+          if (DISTRICT_COORDS[key]) {
+            const [lat, lng] = DISTRICT_COORDS[key];
+            updateCoordDisplay(lat, lng, "district");
+          } else if (TAIWAN_DATA[city]) {
+            const [baseLat, baseLng] = TAIWAN_DATA[city].center;
+            const jitterLat = +(baseLat + (Math.random() - 0.5) * 0.035).toFixed(5);
+            const jitterLng = +(baseLng + (Math.random() - 0.5) * 0.035).toFixed(5);
+            updateCoordDisplay(jitterLat, jitterLng, "district");
+          }
+        }
+      }
+    }
+
+    // 座標來源：'manual' (手動點選/拖曳) | 'geocoded' (地址精準查詢成功) | 'district' (鄉鎮/縣市中心降級)
+    function updateCoordDisplay(lat, lng, source = "district") {
+      document.getElementById("field-lat").value = lat;
+      document.getElementById("field-lng").value = lng;
+      document.getElementById("field-lat").dataset.source = source;
+
+      let statusLabel = "";
+      if (source === "manual") {
+        statusLabel = " (已手動點選精準地標)";
+      } else if (source === "geocoded") {
+        statusLabel = " (已由地址精準定位)";
+      } else {
+        statusLabel = " (僅概略位置，請貼上座標或在地圖上點選)";
+      }
+
+      document.getElementById("coord-display").textContent = `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}${statusLabel}`;
+    }
+
+    // =========================================================================
+    // 5. 初始化互動式台灣地圖 (OpenStreetMap + OpenTopoMap 山區地形圖)
+    // =========================================================================
+    function initTaiwanMap() {
+      if (typeof L === "undefined") {
+        throw new Error("Leaflet 程式庫尚未載入完成");
+      }
+
+      map = L.map("taiwan-map", {
+        center: [23.75, 120.95],
+        zoom: 8,
+        minZoom: 6,
+        maxZoom: 18,
+        zoomControl: true
+      });
+
+      const osmStandard = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19
+      });
+
+      const openTopoMap = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+        attribution: 'Map data: &copy; OpenStreetMap, SRTM | &copy; OpenTopoMap',
+        maxZoom: 17
+      });
+
+      osmStandard.addTo(map);
+
+      L.control.layers(
+        {
+          "🗺️ 標準街道地圖 (OSM)": osmStandard,
+          "⛰️ 山區等高線地形圖": openTopoMap
+        },
+        null,
+        { position: "bottomright" }
+      ).addTo(map);
+
+      // 地圖點擊事件（用於「在地圖上點選精準位置」）
+      map.on("click", function (e) {
+        if (!isPinPickingMode) return;
+
+        const fixedLat = +e.latlng.lat.toFixed(6);
+        const fixedLng = +e.latlng.lng.toFixed(6);
+
+        if (pinPickPurpose === "form") {
+          updateCoordDisplay(fixedLat, fixedLng, "manual");
+          exitPinPickMode();
+          document.getElementById("form-modal").classList.remove("hidden");
+          showToast(`已設定精準地標座標：${fixedLat.toFixed(5)}, ${fixedLng.toFixed(5)}`);
+        } else if (pinPickPurpose === "quick") {
+          exitPinPickMode();
+          if (activeRecordId) {
+            const rec = campingRecords.find(r => r.id === activeRecordId);
+            if (rec) {
+              rec.lat = fixedLat;
+              rec.lng = fixedLng;
+              rec.pinSource = "manual";
+              safeSaveRecords(campingRecords);
+              syncAllMarkersToMap();
+              focusRecordOnMap(rec.id, false);
+              showToast(`已將「${rec.name}」地標更新至新位置！`);
+              return;
+            }
+          }
+          openFormModal();
+          updateCoordDisplay(fixedLat, fixedLng, "manual");
+          showToast("已帶入地圖點選座標，請繼續填寫營區資料！");
+        }
+      });
+
+      window.addEventListener("resize", function () {
+        if (map) {
+          setTimeout(() => map.invalidateSize(), 150);
+        }
+      });
+    }
+
+    // 建立自訂露營帳篷小圖示 SVG
+    function createCampingTentIcon(record, isActive = false) {
+      const nthLabel = `第${escapeHtml(record.nth)}露`;
+      const svgHtml = `
+        <div class="tent-pin-wrapper ${isActive ? 'active-pin' : ''}">
+          <div class="tent-badge-label">${nthLabel} · ${escapeHtml(record.name)}</div>
+          <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 3px 4px rgba(0,0,0,0.35));">
+            <circle cx="24" cy="24" r="21" fill="${isActive ? '#d97706' : '#1b4332'}" stroke="#ffffff" stroke-width="3"/>
+            <path d="M24 11L10 34H38L24 11Z" fill="#fbbf24" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M24 21L18.5 34H29.5L24 21Z" fill="#78350f"/>
+            <path d="M10 34H38" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+      `;
+
+      return L.divIcon({
+        className: "custom-tent-marker",
+        html: svgHtml,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+        popupAnchor: [0, -44]
+      });
+    }
+
+    function syncAllMarkersToMap() {
+      if (!map) return;
+
+      Object.values(markersMap).forEach(marker => map.removeLayer(marker));
+      for (const key in markersMap) delete markersMap[key];
+
+      campingRecords.forEach(record => {
+        if (typeof record.lat !== "number" || typeof record.lng !== "number") return;
+
+        const isActive = record.id === activeRecordId;
+        const marker = L.marker([record.lat, record.lng], {
+          icon: createCampingTentIcon(record, isActive),
+          draggable: true
+        }).addTo(map);
+
+        marker.bindPopup(buildPopupHtml(record));
+
+        marker.on("click", () => {
+          activeRecordId = record.id;
+          highlightCardInList(record.id);
+          updateMarkerIconsState();
+          document.getElementById("map-status-text").textContent = `第${record.nth}露｜${record.city}${record.district} - ${record.name}`;
+        });
+
+        marker.on("dragend", (event) => {
+          const newPos = event.target.getLatLng();
+          record.lat = +newPos.lat.toFixed(6);
+          record.lng = +newPos.lng.toFixed(6);
+          record.pinSource = "manual";
+          safeSaveRecords(campingRecords);
+          marker.setPopupContent(buildPopupHtml(record));
+          showToast(`已微調「${record.name}」的精準地標位置！`);
+        });
+
+        markersMap[record.id] = marker;
+      });
+    }
+
+    function updateMarkerIconsState() {
+      if (!map) return;
+      campingRecords.forEach(rec => {
+        const marker = markersMap[rec.id];
+        if (marker) {
+          marker.setIcon(createCampingTentIcon(rec, rec.id === activeRecordId));
+        }
+      });
+    }
+
+    function buildPopupHtml(record) {
+      const navUrl = getGoogleNavUrl(record);
+      const dateRangeText = formatCampingDateRange(record);
+      const nightBadgeHtml = record.nightRush
+        ? `<span class="bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold px-2 py-0.5 rounded-full">夜衝</span>`
+        : "";
+
+      const phoneHtml = record.phone && record.phone.trim()
+        ? `<div class="mt-1.5 text-xs">
+             <a href="tel:${escapeHtml(record.phone.trim())}" class="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline">
+               📞 ${escapeHtml(record.phone.trim())} (點擊撥打)
+             </a>
+           </div>`
+        : "";
+
+      const notesHtml = record.notes && record.notes.trim()
+        ? `<div class="mt-2 pt-2 border-t border-stone-200">
+             <div class="text-[11px] font-bold text-stone-500 mb-0.5">備註：</div>
+             <div class="note-auto-box text-xs bg-amber-50 p-1.5 rounded-lg border border-amber-200 text-stone-800">${escapeHtml(record.notes)}</div>
+           </div>`
+        : "";
+
+      return `
+        <div class="text-stone-800">
+          <div class="flex items-center gap-1.5 mb-1 flex-wrap">
+            <span class="bg-[#1b4332] text-white text-[11px] font-bold px-2 py-0.5 rounded-full">第${escapeHtml(record.nth)}露</span>
+            ${nightBadgeHtml}
+          </div>
+          <div class="text-xs text-stone-500 font-semibold mb-0.5">📅 ${escapeHtml(dateRangeText)}</div>
+          <div class="text-base font-bold text-stone-900">${escapeHtml(record.name)}</div>
+          <div class="text-xs font-semibold text-emerald-800 mt-0.5">📍 ${escapeHtml(record.city)} ${escapeHtml(record.district)}</div>
+          <div class="text-xs text-stone-600 mt-0.5">${escapeHtml(record.address)}</div>
+          ${phoneHtml}
+          ${notesHtml}
+          <div class="mt-3 pt-2 border-t border-stone-100 flex items-center gap-2">
+            <a href="${navUrl}" target="_blank" rel="noopener noreferrer"
+               class="flex-1 text-center bg-blue-600 hover:bg-blue-700 !text-white text-xs font-bold py-1.5 px-2.5 rounded-lg shadow-xs transition">
+              🧭 Google 導航
+            </a>
+            <button type="button" onclick="startRelocateSingleRecord('${record.id}')"
+               class="bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold py-1.5 px-2 rounded-lg transition cursor-pointer"
+               title="在地圖上重新點選此營區的精準位置">
+              🎯 改地標
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function focusRecordOnMap(recordId, switchTabOnMobile = true) {
+      const record = campingRecords.find(r => r.id === recordId);
+      if (!record) return;
+
+      activeRecordId = recordId;
+      highlightCardInList(recordId);
+      updateMarkerIconsState();
+
+      if (switchTabOnMobile && window.innerWidth < 768) {
+        switchMobileView("map");
+      }
+
+      document.getElementById("map-status-text").textContent = `第${record.nth}露｜${record.city}${record.district} - ${record.name}`;
+
+      if (map && typeof record.lat === "number" && typeof record.lng === "number") {
+        map.flyTo([record.lat, record.lng], 13, {
+          animate: true,
+          duration: 1.0
+        });
+
+        const marker = markersMap[record.id];
+        if (marker) {
+          setTimeout(() => {
+            marker.openPopup();
+          }, 420);
+        }
+      }
+    }
+
+    function resetMapOverview(switchTabOnMobile = false) {
+      activeRecordId = null;
+      updateMarkerIconsState();
+      highlightCardInList(null);
+      document.getElementById("map-status-text").textContent = "台灣露營地圖總覽";
+
+      if (switchTabOnMobile && window.innerWidth < 768) {
+        switchMobileView("map");
+      }
+
+      if (!map) return;
+
+      const validPoints = campingRecords
+        .filter(r => typeof r.lat === "number" && typeof r.lng === "number")
+        .map(r => [r.lat, r.lng]);
+
+      if (validPoints.length > 1) {
+        const bounds = L.latLngBounds(validPoints);
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 11 });
+      } else if (validPoints.length === 1) {
+        map.flyTo(validPoints[0], 11);
+      } else {
+        map.flyTo([23.75, 120.95], 8);
+      }
+    }
+
+    // =========================================================================
+    // 6. 地址精準查詢與手動選取露營區正確地標模式
+    // =========================================================================
+    async function queryNominatimSingle(queryText) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=tw&limit=1&q=${encodeURIComponent(queryText)}`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(url, {
+          signal: controller.signal,
+          headers: { "Accept-Language": "zh-TW,zh;q=0.9" }
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          return {
+            lat: +parseFloat(data[0].lat).toFixed(6),
+            lng: +parseFloat(data[0].lon).toFixed(6)
+          };
+        }
+      } catch (err) {
+        console.warn("Nominatim 查詢失敗:", queryText, err);
+      }
+      return null;
+    }
+
+    // 多策略地址解析：依序嘗試完整地址、去門牌路名、縣市+鄉鎮+路名、營區名稱+縣市
+    async function resolveAddressCoordinates(address, city = "", district = "", campName = "") {
+      const candidates = [];
+      const cleanAddr = (address || "").trim();
+      const cleanCity = (city || "").trim();
+      const cleanDist = (district || "").trim();
+      const cleanName = (campName || "").trim();
+
+      if (cleanAddr) {
+        candidates.push(cleanAddr);
+        // 去掉「第X鄰」「X號」「之X」等門牌細節，提高道路/村里命中率
+        const withoutHouseNo = cleanAddr
+          .replace(/第?\d+鄰/g, "")
+          .replace(/\d+號.*$/, "")
+          .replace(/巷.*$/, "")
+          .trim();
+        if (withoutHouseNo && withoutHouseNo !== cleanAddr) {
+          candidates.push(withoutHouseNo);
+        }
+      }
+
+      if (cleanCity && cleanDist && cleanName) {
+        candidates.push(`${cleanCity}${cleanDist}${cleanName}`);
+      }
+
+      for (const q of candidates) {
+        const found = await queryNominatimSingle(q);
+        if (found) {
+          return { ...found, matchedQuery: q, isFallback: q !== cleanAddr && !q.endsWith(cleanName || cleanAddr) };
+        }
+      }
+
+      const distKey = `${cleanCity}${cleanDist}`;
+      if (DISTRICT_COORDS[distKey]) {
+        const [lat, lng] = DISTRICT_COORDS[distKey];
+        return { lat, lng, isFallback: true };
+      }
+      if (TAIWAN_DATA[cleanCity]) {
+        const [lat, lng] = TAIWAN_DATA[cleanCity].center;
+        return { lat, lng, isFallback: true };
+      }
+
+      return { lat: 23.75, lng: 120.95, isFallback: true };
+    }
+
+    async function handleManualAddressLookup() {
+      const addrInput = document.getElementById("field-address");
+      const city = document.getElementById("field-city").value;
+      const dist = document.getElementById("field-district").value;
+      const campName = document.getElementById("field-name").value;
+      const btn = document.getElementById("search-address-coord-btn");
+
+      const addressText = addrInput.value.trim() || `${city}${dist}`;
+      if (!addressText) {
+        showToast("請先輸入露營區地址或選擇縣市鄉鎮");
+        return;
+      }
+
+      const prevText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = "<span>搜尋中...</span>";
+
+      try {
+        const result = await resolveAddressCoordinates(addressText, city, dist, campName);
+        if (result && !result.isFallback) {
+          updateCoordDisplay(result.lat, result.lng, "geocoded");
+          if (map) {
+            map.setView([result.lat, result.lng], 14);
+          }
+          showToast(`已找到座標（${result.matchedQuery}），若需更精準可點選地圖設定`);
+        } else {
+          updateCoordDisplay(result.lat, result.lng, "district");
+          showToast("查無此門牌，目前只是概略位置，請貼上 Google 地圖座標");
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = prevText;
+      }
+    }
+
+    function startPickFromModal() {
+      if (!map) {
+        showToast("地圖尚未載入完成，請直接按確定儲存即可");
+        return;
+      }
+      document.getElementById("form-modal").classList.add("hidden");
+      if (window.innerWidth < 768) {
+        switchMobileView("map");
+        setTimeout(() => {
+          const lat = parseFloat(document.getElementById("field-lat").value);
+          const lng = parseFloat(document.getElementById("field-lng").value);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            map.setView([lat, lng], 13);
+          }
+        }, 180);
+      } else {
+        const lat = parseFloat(document.getElementById("field-lat").value);
+        const lng = parseFloat(document.getElementById("field-lng").value);
+        if (!isNaN(lat) && !isNaN(lng)) {
+          map.setView([lat, lng], 13);
+        }
+      }
+
+      isPinPickingMode = true;
+      pinPickPurpose = "form";
+      document.getElementById("taiwan-map").classList.add("picking-cursor");
+      document.getElementById("pin-pick-banner").classList.remove("hidden");
+    }
+
+    function toggleQuickPinMode() {
+      if (!map) return;
+      if (isPinPickingMode) {
+        cancelPinPickMode();
+        return;
+      }
+      isPinPickingMode = true;
+      pinPickPurpose = "quick";
+      document.getElementById("taiwan-map").classList.add("picking-cursor");
+      document.getElementById("pin-pick-banner").classList.remove("hidden");
+      document.getElementById("btn-toggle-pick-pin").classList.add("bg-amber-400", "border-amber-600");
+    }
+
+    function startRelocateSingleRecord(recordId) {
+      if (!map) return;
+      activeRecordId = recordId;
+      map.closePopup();
+      isPinPickingMode = true;
+      pinPickPurpose = "quick";
+      document.getElementById("taiwan-map").classList.add("picking-cursor");
+      document.getElementById("pin-pick-banner").classList.remove("hidden");
+      showToast("請在地圖上點選該露營區的正確位置");
+    }
+
+    function cancelPinPickMode() {
+      const wasFromForm = pinPickPurpose === "form";
+      exitPinPickMode();
+      if (wasFromForm) {
+        document.getElementById("form-modal").classList.remove("hidden");
+      }
+    }
+
+    function exitPinPickMode() {
+      isPinPickingMode = false;
+      pinPickPurpose = null;
+      const mapEl = document.getElementById("taiwan-map");
+      if (mapEl) mapEl.classList.remove("picking-cursor");
+      document.getElementById("pin-pick-banner").classList.add("hidden");
+      document.getElementById("btn-toggle-pick-pin").classList.remove("bg-amber-400", "border-amber-600");
+    }
+
+    // =========================================================================
+    // 7. 渲染左頁面露營資料卡片清單（已依露營日期由近到遠排序）
+    // =========================================================================
+    function renderRecordsList() {
+      const container = document.getElementById("records-container");
+      const keyword = document.getElementById("search-input").value.trim().toLowerCase();
+
+      const mobileBadge = document.getElementById("mobile-tab-count");
+      if (mobileBadge) mobileBadge.textContent = campingRecords.length;
+
+      const sortedRecords = sortRecordsByDateDesc(campingRecords);
+
+      const filtered = sortedRecords.filter(rec => {
+        if (!keyword) return true;
+        const dateLabel = formatCampingDateRange(rec).toLowerCase();
+        const nthLabel = `第${rec.nth}露`;
+        return (
+          String(rec.nth).toLowerCase().includes(keyword) ||
+          nthLabel.includes(keyword) ||
+          rec.name.toLowerCase().includes(keyword) ||
+          rec.city.toLowerCase().includes(keyword) ||
+          rec.district.toLowerCase().includes(keyword) ||
+          rec.address.toLowerCase().includes(keyword) ||
+          dateLabel.includes(keyword)
+        );
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 px-4 bg-white rounded-2xl border border-dashed border-stone-300 text-stone-500">
+            <div class="text-3xl mb-2">🏕️</div>
+            <p class="font-semibold text-stone-700">尚無符合的露營記錄</p>
+            <p class="text-xs mt-1">點擊左上方新增按鈕，開始記錄您的露營足跡！</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(rec => {
+        const isSelected = rec.id === activeRecordId;
+        const navUrl = getGoogleNavUrl(rec);
+        const hasPhone = rec.phone && rec.phone.trim().length > 0;
+        const hasNotes = rec.notes && rec.notes.trim().length > 0;
+        const isNoteOpen = expandedNotes.has(rec.id);
+        const dateRangeText = formatCampingDateRange(rec);
+
+        return `
+          <article
+            id="card-${rec.id}"
+            onclick="focusRecordOnMap('${rec.id}')"
+            class="record-card bg-white rounded-2xl p-4 border-2 transition-all cursor-pointer shadow-xs hover:shadow-md ${
+              isSelected
+                ? 'border-amber-500 ring-2 ring-amber-200 bg-amber-50/20'
+                : 'border-stone-200 hover:border-emerald-500'
+            }"
+          >
+            <!-- 第一列：第幾露 + 夜衝標籤 + 編輯/刪除按鈕 -->
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="bg-[#1b4332] text-white text-xs font-bold px-2.5 py-1 rounded-lg tracking-wide">
+                  第${escapeHtml(rec.nth)}露
+                </span>
+                ${rec.nightRush ? `
+                  <span class="bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                    夜衝
+                  </span>
+                ` : ''}
+              </div>
+
+              <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+                <button
+                  type="button"
+                  onclick="openEditModal('${rec.id}')"
+                  title="編輯此筆資料"
+                  class="min-w-[38px] min-h-[38px] flex items-center justify-center text-stone-500 hover:text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100 rounded-xl transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onclick="askDeleteRecord('${rec.id}')"
+                  title="刪除此筆資料"
+                  class="min-w-[38px] min-h-[38px] flex items-center justify-center text-stone-500 hover:text-red-600 hover:bg-red-50 active:bg-red-100 rounded-xl transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 第二列：露營日期區間 -->
+            <div class="text-xs font-semibold text-stone-600 bg-stone-100 px-2.5 py-1 rounded-md inline-block mb-1.5">
+              📅 ${escapeHtml(dateRangeText)}
+            </div>
+
+            <!-- 第三列：露營區名稱 + 露營區地點（縣市區鄉鎮市） -->
+            <div class="flex items-baseline justify-between gap-2 mb-2.5">
+              <h3 class="text-lg font-bold text-stone-900 tracking-tight">
+                ${escapeHtml(rec.name)}
+              </h3>
+              <span class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full shrink-0">
+                ${escapeHtml(rec.city)} ${escapeHtml(rec.district)}
+              </span>
+            </div>
+
+            <!-- 第四列：露營區地址 + 一鍵 Google 導航 -->
+            <div class="bg-stone-50 rounded-xl p-2.5 border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="text-xs text-stone-700 leading-relaxed">
+                <span class="font-semibold text-stone-500">露營區地址：</span>${escapeHtml(rec.address)}
+              </div>
+              <a
+                href="${navUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                onclick="event.stopPropagation()"
+                class="min-h-[38px] justify-center shrink-0 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs flex items-center gap-1 transition"
+              >
+                <span>🧭 Google 導航</span>
+              </a>
+            </div>
+
+            <!-- 第五列：露營區電話（選填，有輸入才顯示，點擊可撥打；沒輸入則完全不顯示） -->
+            ${hasPhone ? `
+              <div class="mt-2.5 flex items-center gap-2" onclick="event.stopPropagation()">
+                <a
+                  href="tel:${escapeHtml(rec.phone.trim())}"
+                  class="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 active:scale-95 border border-emerald-200 px-3.5 py-2 rounded-xl transition"
+                >
+                  <span>📞 露營區電話：${escapeHtml(rec.phone.trim())}</span>
+                </a>
+              </div>
+            ` : ''}
+
+            <!-- 第六列：備註（無輸入則完全不顯示；有輸入則平時隱藏並顯示展開符號，點開才看得到） -->
+            ${hasNotes ? `
+              <div class="mt-2.5 pt-2.5 border-t border-stone-100" onclick="event.stopPropagation()">
+                <button
+                  type="button"
+                  onclick="toggleNoteCollapse('${rec.id}')"
+                  aria-label="展開或收合備註"
+                  class="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition cursor-pointer ${
+                    isNoteOpen
+                      ? 'bg-amber-200/80 text-amber-950'
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
+                  }"
+                >
+                  <span>📝 備註</span>
+                  <span class="inline-block transition-transform duration-200 ${isNoteOpen ? 'rotate-180' : ''}">▼</span>
+                </button>
+
+                ${isNoteOpen ? `
+                  <div class="w-full mt-1.5 p-3 bg-amber-50/90 border border-amber-200 rounded-xl shadow-inner">
+                    <div class="note-auto-box text-xs sm:text-sm text-stone-800 font-medium">${escapeHtml(rec.notes)}</div>
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join("");
+    }
+
+    function toggleNoteCollapse(recordId) {
+      if (expandedNotes.has(recordId)) {
+        expandedNotes.delete(recordId);
+      } else {
+        expandedNotes.add(recordId);
+      }
+      renderRecordsList();
+    }
+
+    function highlightCardInList(recordId) {
+      document.querySelectorAll(".record-card").forEach(card => {
+        card.classList.remove("border-amber-500", "ring-2", "ring-amber-200", "bg-amber-50/20");
+        card.classList.add("border-stone-200");
+      });
+      if (recordId) {
+        const target = document.getElementById(`card-${recordId}`);
+        if (target) {
+          target.classList.remove("border-stone-200");
+          target.classList.add("border-amber-500", "ring-2", "ring-amber-200", "bg-amber-50/20");
+          target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. 新增 / 編輯表單開關與送出處理
+    // =========================================================================
+    function openFormModal() {
+      const modal = document.getElementById("form-modal");
+      if (!modal) return;
+
+      document.getElementById("modal-title").innerHTML = "<span>⛺ 新增露營記錄</span>";
+      document.getElementById("edit-record-id").value = "";
+      document.getElementById("camping-form").reset();
+
+      // 預填今日日期為預設開始與結束日期
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, "0");
+      const dd = String(today.getDate()).padStart(2, "0");
+      const todayIso = `${yyyy}-${mm}-${dd}`;
+      document.getElementById("field-start-date").value = todayIso;
+      document.getElementById("field-end-date").value = todayIso;
+      document.getElementById("field-night-rush").checked = false;
+      document.getElementById("paste-coord-hint").textContent = "";
+
+      const notesEl = document.getElementById("field-notes");
+      notesEl.style.height = "";
+      autoGrowTextarea(notesEl);
+
+      document.getElementById("field-district").innerHTML = '<option value="">請先選縣市</option>';
+      document.getElementById("field-lat").value = "";
+      document.getElementById("field-lng").value = "";
+      document.getElementById("field-lat").dataset.source = "none";
+      document.getElementById("coord-display").textContent = "尚未設定（儲存時將自動多策略解析地址）";
+
+      modal.classList.remove("hidden");
+    }
+
+    function openEditModal(recordId) {
+      const rec = campingRecords.find(r => r.id === recordId);
+      if (!rec) return;
+
+      document.getElementById("modal-title").innerHTML = "<span>✏️ 編輯露營記錄</span>";
+      document.getElementById("edit-record-id").value = rec.id;
+      document.getElementById("field-nth").value = rec.nth;
+      document.getElementById("field-start-date").value = rec.startDate || rec.date || "";
+      document.getElementById("field-end-date").value = rec.endDate || rec.startDate || rec.date || "";
+      document.getElementById("field-night-rush").checked = Boolean(rec.nightRush);
+      document.getElementById("field-name").value = rec.name;
+      document.getElementById("field-city").value = rec.city;
+      onCityChange(rec.district);
+      document.getElementById("field-address").value = rec.address;
+      document.getElementById("field-phone").value = rec.phone || "";
+
+      const notesEl = document.getElementById("field-notes");
+      notesEl.value = rec.notes || "";
+      notesEl.style.height = "";
+      autoGrowTextarea(notesEl);
+
+      document.getElementById("paste-coord-hint").textContent = "";
+      document.getElementById("field-paste-coord").value = rec.pinSource === "manual" ? `${rec.lat}, ${rec.lng}` : "";
+      if (typeof rec.lat === "number" && typeof rec.lng === "number") {
+        updateCoordDisplay(rec.lat, rec.lng, rec.pinSource || "manual");
+      }
+
+      document.getElementById("form-modal").classList.remove("hidden");
+      autoGrowTextarea(notesEl);
+    }
+
+    function closeFormModal() {
+      const modal = document.getElementById("form-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    async function handleFormSubmit(event) {
+      event.preventDefault();
+
+      const submitBtn = document.getElementById("btn-submit-form");
+      const originalBtnText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "儲存中...";
+
+      try {
+        const editId = document.getElementById("edit-record-id").value;
+        const nthRaw = document.getElementById("field-nth").value.replace(/[^\d]/g, "");
+        const nth = parseInt(nthRaw, 10) || 1;
+        const startDate = document.getElementById("field-start-date").value;
+        let endDate = document.getElementById("field-end-date").value || startDate;
+        if (endDate < startDate) {
+          endDate = startDate;
+        }
+        const nightRush = document.getElementById("field-night-rush").checked;
+        const name = document.getElementById("field-name").value.trim();
+        const city = document.getElementById("field-city").value;
+        const district = document.getElementById("field-district").value;
+        const address = document.getElementById("field-address").value.trim();
+        const phone = document.getElementById("field-phone").value.trim();
+        const notes = document.getElementById("field-notes").value;
+
+        let pinSource = document.getElementById("field-lat").dataset.source || "none";
+        let lat = parseFloat(document.getElementById("field-lat").value);
+        let lng = parseFloat(document.getElementById("field-lng").value);
+        let usedFallback = false;
+
+        if (pinSource !== "manual") {
+          const resolved = await resolveAddressCoordinates(address, city, district, name);
+          if (resolved) {
+            lat = resolved.lat;
+            lng = resolved.lng;
+            if (resolved.isFallback) {
+              usedFallback = true;
+              pinSource = "district";
+            } else {
+              pinSource = "geocoded";
+            }
+          }
+        }
+
+        if (editId) {
+          const idx = campingRecords.findIndex(r => r.id === editId);
+          if (idx !== -1) {
+            campingRecords[idx] = {
+              ...campingRecords[idx],
+              nth,
+              startDate,
+              endDate,
+              nightRush,
+              name,
+              city,
+              district,
+              address,
+              phone,
+              notes,
+              lat,
+              lng,
+              pinSource
+            };
+          }
+          safeSaveRecords(campingRecords);
+          closeFormModal();
+          renderRecordsList();
+          syncAllMarkersToMap();
+          focusRecordOnMap(editId);
+          showToast(usedFallback
+            ? `已更新「${name}」（查無此門牌，地標僅為概略位置，可拖曳帳篷微調）`
+            : `已更新「第${nth}露 · ${name}」！`
+          );
+        } else {
+          const newRecord = {
+            id: "camp-" + Date.now(),
+            nth,
+            startDate,
+            endDate,
+            nightRush,
+            name,
+            city,
+            district,
+            address,
+            phone,
+            notes,
+            lat,
+            lng,
+            pinSource
+          };
+          campingRecords.push(newRecord);
+          safeSaveRecords(campingRecords);
+          closeFormModal();
+          renderRecordsList();
+          syncAllMarkersToMap();
+          focusRecordOnMap(newRecord.id);
+          showToast(usedFallback
+            ? `已新增「${name}」（查無此門牌，地標僅為概略位置，可拖曳帳篷微調）`
+            : `已成功新增「第${nth}露 · ${name}」！`
+          );
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+      }
+    }
+
+    // 刪除確認對話框邏輯
+    function askDeleteRecord(recordId) {
+      const rec = campingRecords.find(r => r.id === recordId);
+      if (!rec) return;
+      pendingDeleteId = recordId;
+      document.getElementById("delete-modal-desc").textContent = `確定要刪除「第${rec.nth}露 - ${rec.name}」嗎？刪除後地圖上的標記也會一併移除。`;
+      document.getElementById("delete-modal").classList.remove("hidden");
+    }
+
+    function confirmDeleteRecord() {
+      if (!pendingDeleteId) return;
+      campingRecords = campingRecords.filter(r => r.id !== pendingDeleteId);
+      expandedNotes.delete(pendingDeleteId);
+      if (activeRecordId === pendingDeleteId) activeRecordId = null;
+      safeSaveRecords(campingRecords);
+      closeDeleteModal();
+      renderRecordsList();
+      syncAllMarkersToMap();
+      showToast("已刪除該筆露營記錄");
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      document.getElementById("delete-modal").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 9. 工具函式（Google 導航、匯出/匯入備份、XSS 防護、Toast 提示、手機分頁）
+    // =========================================================================
+    function getGoogleNavUrl(record) {
+      if (record.pinSource === "manual" && typeof record.lat === "number" && typeof record.lng === "number") {
+        return `https://www.google.com/maps/dir/?api=1&destination=${record.lat},${record.lng}`;
+      }
+      const query = record.address && record.address.trim()
+        ? encodeURIComponent(record.address.trim())
+        : `${record.lat},${record.lng}`;
+      return `https://www.google.com/maps/dir/?api=1&destination=${query}`;
+    }
+
+    function exportRecordsJson() {
+      try {
+        const payload = {
+          title: currentAppTitle,
+          records: sortRecordsByDateDesc(campingRecords)
+        };
+        const dataStr = JSON.stringify(payload, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const today = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `${currentAppTitle}_${today}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("已匯出露營記錄備份檔");
+      } catch (e) {
+        showToast("匯出失敗，請稍後再試");
+      }
+    }
+
+    function importRecordsJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed)) {
+            safeSaveRecords(parsed);
+          } else if (parsed && Array.isArray(parsed.records)) {
+            if (parsed.title) saveAppTitle(parsed.title);
+            safeSaveRecords(parsed.records);
+          } else {
+            showToast("檔案格式錯誤：請選擇正確的露營記錄備份檔");
+            return;
+          }
+          renderRecordsList();
+          syncAllMarkersToMap();
+          resetMapOverview(false);
+          showToast(`成功匯入 ${campingRecords.length} 筆露營記錄！`);
+        } catch (err) {
+          showToast("讀取失敗：JSON 檔案格式不正確");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById("toast-box");
+      document.getElementById("toast-message").textContent = msg;
+      box.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add("hidden");
+      }, 3200);
+    }
+
+    function switchMobileView(view) {
+      const leftPanel = document.getElementById("left-panel");
+      const rightPanel = document.getElementById("right-panel");
+      const btnList = document.getElementById("tab-list-btn");
+      const btnMap = document.getElementById("tab-map-btn");
+
+      if (view === "list") {
+        leftPanel.classList.remove("hidden");
+        rightPanel.classList.add("hidden");
+        btnList.classList.add("bg-[#2d6a4f]", "border-b-4", "border-amber-400");
+        btnList.classList.remove("opacity-85");
+        btnMap.classList.remove("bg-[#2d6a4f]", "border-b-4", "border-amber-400");
+        btnMap.classList.add("opacity-85");
+      } else {
+        leftPanel.classList.add("hidden");
+        rightPanel.classList.remove("hidden");
+        rightPanel.classList.add("flex");
+        btnMap.classList.add("bg-[#2d6a4f]", "border-b-4", "border-amber-400");
+        btnMap.classList.remove("opacity-85");
+        btnList.classList.remove("bg-[#2d6a4f]", "border-b-4", "border-amber-400");
+        btnList.classList.add("opacity-85");
+        if (map) {
+          setTimeout(() => map.invalidateSize(), 120);
+        }
+      }
+    }
+  </script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const app = initializeApp({
+      apiKey: "AIzaSyAKLQhFnHkruMFlC9e3fKrH-ctsPdWa5a8",
+      authDomain: "capi-fa827.firebaseapp.com",
+      projectId: "capi-fa827",
+      storageBucket: "capi-fa827.firebasestorage.app",
+      messagingSenderId: "653171451902",
+      appId: "1:653171451902:web:419140c8c3f61d292c02af"
+    });
+    const auth = getAuth(app);
+    const db = initializeFirestore(app, { localCache: persistentLocalCache() });
+    const CODE_KEY = "camping_sync_code", DONE_KEY = "camping_synced_code", TITLE_ID = "_meta-title";
+    const btn = document.getElementById("syncBtn");
+    const code = localStorage.getItem(CODE_KEY);
+    const known = new Map(); // 雲端目前內容：id -> JSON
+    let ready = false;
+    const ref = id => doc(db, "camping", code, "records", id);
+    const fail = e => { console.error(e); btn.textContent = "⚠️"; showToast("同步失敗：" + (e.code || e.message)); };
+    const put = r => {
+      const json = JSON.stringify(r);
+      if (known.get(String(r.id)) === json) return;
+      known.set(String(r.id), json);
+      setDoc(ref(String(r.id)), JSON.parse(json)).catch(fail);
+    };
+
+    btn.addEventListener("click", () => {
+      const input = prompt("輸入同步碼（至少 16 個英數字，每台裝置要一樣；清空即停止同步）", code || "");
+      if (input === null) return;
+      const v = input.trim();
+      if (v && !/^[A-Za-z0-9_-]{16,}$/.test(v)) return alert("同步碼需至少 16 個字，只能用英文、數字、- 或 _");
+      v ? localStorage.setItem(CODE_KEY, v) : localStorage.removeItem(CODE_KEY);
+      location.reload();
+    });
+
+    function start() {
+      onSnapshot(collection(db, "camping", code, "records"), { includeMetadataChanges: true }, snap => {
+        const firstTime = localStorage.getItem(DONE_KEY) !== code;
+        // 首次連線必須等伺服器回應，避免把空快取當成雲端沒資料
+        if (!ready && snap.metadata.fromCache && (firstTime || snap.empty)) return;
+        const records = [];
+        let title = "";
+        known.clear();
+        snap.forEach(d => {
+          if (d.id === TITLE_ID) { title = d.data().title; return; }
+          records.push(d.data());
+          known.set(d.id, JSON.stringify(d.data()));
+        });
+        // 這台裝置第一次啟用同步：把原有紀錄（範例除外）併上雲端
+        if (!ready && !localStorage.getItem(DONE_KEY)) {
+          campingRecords
+            .filter(r => !known.has(String(r.id)) && !DEFAULT_RECORDS.some(d => d.id === r.id && d.name === r.name && d.notes === r.notes))
+            .forEach(r => { records.push(r); put(r); });
+        }
+        ready = true;
+        localStorage.setItem(DONE_KEY, code);
+        applyCloudData(records, title);
+        btn.textContent = snap.metadata.fromCache || snap.metadata.hasPendingWrites ? "🔄" : "✅";
+      }, fail);
+
+      window.cloudPush = () => {
+        if (!ready) return;
+        const ids = new Set(campingRecords.map(r => String(r.id)));
+        campingRecords.forEach(put);
+        [...known.keys()].filter(id => !ids.has(id)).forEach(id => { known.delete(id); deleteDoc(ref(id)).catch(fail); });
+      };
+      window.cloudPushTitle = () => { if (ready) setDoc(ref(TITLE_ID), { title: currentAppTitle }).catch(fail); };
+    }
+
+    if (code) signInAnonymously(auth).then(start).catch(fail);
+  </script>
+</body>
+</html>
