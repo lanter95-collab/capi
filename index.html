@@ -2005,10 +2005,10 @@
     };
 
     btn.addEventListener("click", () => {
-      const input = prompt("輸入同步碼（至少 16 個英數字，每台裝置要一樣；清空即停止同步）", code || "");
+      const input = prompt("輸入同步碼（至少 6 個英數字，每台裝置要一樣；清空即停止同步）", code || "");
       if (input === null) return;
       const v = input.trim();
-      if (v && !/^[A-Za-z0-9_-]{16,}$/.test(v)) return alert("同步碼需至少 16 個字，只能用英文、數字、- 或 _");
+      if (v && !/^[A-Za-z0-9_-]{6,}$/.test(v)) return alert("同步碼需至少 6 個字，只能用英文、數字、- 或 _");
       v ? localStorage.setItem(CODE_KEY, v) : localStorage.removeItem(CODE_KEY);
       location.reload();
     });
