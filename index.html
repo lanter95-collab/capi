@@ -38,6 +38,26 @@
 
     #app-main-title { touch-action: manipulation; }
 
+    #addBtn, #syncBtn, #syncBtn ~ button, #syncBtn ~ label {
+      width: 32px; height: 32px; min-width: 32px !important; min-height: 32px !important; padding: 0 !important;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 14px; border-radius: 8px;
+    }
+    #addBtn svg, #syncBtn ~ button svg, #syncBtn ~ label svg { width: 16px; height: 16px; }
+    .note-html ul { list-style: disc; padding-left: 1.2em; }
+    .note-html ol { list-style: decimal; padding-left: 1.2em; }
+
+    #form-modal .fr { display: flex; align-items: center; gap: 8px; }
+    #form-modal .fr label { flex: none; font-size: 13px; font-weight: 700; }
+    #form-modal .fr input:not([type=checkbox]), #form-modal .fr select {
+      flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fff; font-size: 14px;
+    }
+    #form-modal .night { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; color: #92400e; }
+    @media (max-width: 520px) {
+      #form-modal .fr-date { flex-wrap: wrap; }
+      #form-modal .fr-date input[type=date] { flex: 1 1 40%; }
+      #form-modal .fr input:not([type=checkbox]), #form-modal .fr select { font-size: 16px; }
+    }
+
     /* 自訂捲軸樣式 */
     ::-webkit-scrollbar {
       width: 6px;
@@ -284,190 +304,47 @@
         <button id="close-modal-x-btn" type="button" aria-label="關閉" class="w-10 h-10 cursor-pointer">✕</button>
       </div>
       <!-- 表單內容（由上到下指定欄位） -->
-      <form id="camping-form" class="p-4 sm:p-5 overflow-y-auto space-y-4">
+      <form id="camping-form" class="p-4 space-y-2.5 overflow-y-auto min-h-0">
         <input type="hidden" id="edit-record-id" value="" />
-
-        <!-- 1）第幾露（僅限數字，提示語：請填數字） & 3）露營區名稱（maxlength="12"） -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-          <div>
-            <label for="field-nth" class="block text-sm font-bold text-stone-700 mb-1">
-              第幾露
-            </label>
-            <input
-              type="number"
-              id="field-nth"
-              min="1"
-              max="9999"
-              step="1"
-              inputmode="numeric"
-              required
-              placeholder="請填數字"
-              class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm font-semibold"
-            />
-          </div>
-
-          <div>
-            <label for="field-name" class="block text-sm font-bold text-stone-700 mb-1">
-              露營區名稱 <span class="text-xs font-normal text-stone-400">(限12字元)</span>
-            </label>
-            <input
-              type="text"
-              id="field-name"
-              maxlength="12"
-              required
-              placeholder="請輸入露營區名稱"
-              class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm font-semibold"
-            />
-          </div>
+        <input type="hidden" id="field-lat" value="" />
+        <input type="hidden" id="field-lng" value="" />
+        <div class="hidden">
+          <span id="coord-display"></span>
+          <button id="search-address-coord-btn" type="button"></button>
+          <button id="pick-on-map-btn" type="button"></button>
         </div>
 
-        <!-- 2）露營日期（開始日期 + 結束日期 + 夜衝勾選框） -->
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <label class="block text-sm font-bold text-stone-700">
-              露營日期
-            </label>
-            <label for="field-night-rush" class="inline-flex items-center gap-2 text-sm font-bold text-amber-800 bg-amber-50 border border-amber-300 px-3 py-1 rounded-xl cursor-pointer select-none">
-              <input
-                type="checkbox"
-                id="field-night-rush"
-                class="w-4 h-4 accent-amber-600 rounded cursor-pointer"
-              />
-              <span>夜衝</span>
-            </label>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <span class="block text-xs text-stone-500 mb-1">開始日期</span>
-              <input
-                type="date"
-                id="field-start-date"
-                required
-                class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm bg-white"
-              />
-            </div>
-            <div>
-              <span class="block text-xs text-stone-500 mb-1">結束日期</span>
-              <input
-                type="date"
-                id="field-end-date"
-                required
-                class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm bg-white"
-              />
-            </div>
-          </div>
+        <div class="fr"><label for="field-nth">第幾露</label>
+          <input type="number" id="field-nth" min="1" max="9999" step="1" inputmode="numeric" placeholder="請填數字" required style="flex:0 0 5.5rem" />
+          <label for="field-name">露營區名稱</label>
+          <input type="text" id="field-name" maxlength="12" placeholder="請輸入露營區名稱" required />
         </div>
-
-        <!-- 4）露營區地點：台灣 22 縣市 + 對應區鄉鎮市連動選單 -->
-        <div>
-          <label class="block text-sm font-bold text-stone-700 mb-1">
-            露營區地點
-          </label>
-          <div class="grid grid-cols-2 gap-3">
-            <select
-              id="field-city"
-              required
-              class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
-            >
-              <option value="">請選擇縣市</option>
-            </select>
-
-            <select
-              id="field-district"
-              required
-              class="w-full min-h-[44px] px-3 py-2 border border-stone-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
-            >
-              <option value="">請先選縣市</option>
-            </select>
-          </div>
+        <div class="fr fr-date">
+          <label for="field-night-rush" class="night"><input type="checkbox" id="field-night-rush" />夜衝</label>
+          <label for="field-start-date">露營日期</label>
+          <input type="date" id="field-start-date" aria-label="開始日期" required />
+          <input type="date" id="field-end-date" aria-label="結束日期" required />
         </div>
-
-        <!-- 5）露營區地址（地標與 Google 導航） + 搜尋座標 / 在地圖上點選精準位置 -->
-        <div>
-          <label for="field-address" class="block text-sm font-bold text-stone-700 mb-1">
-            露營區地址
-          </label>
-          <input
-            type="text"
-            id="field-address"
-            required
-            placeholder="請輸入完整露營區地址（如：南投縣仁愛鄉大同村仁和路170號）"
-            class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
-          />
-
-          <div class="mt-2 p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl flex flex-col gap-2.5">
-            <div class="text-xs text-emerald-950 leading-relaxed">
-              <span class="font-bold">座標狀態：</span>
-              <span id="coord-display" class="font-mono">尚未設定（儲存時將自動多策略解析地址）</span>
-              <input type="hidden" id="field-lat" value="" />
-              <input type="hidden" id="field-lng" value="" />
-            </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <button
-                id="search-address-coord-btn"
-                type="button"
-                class="min-h-[40px] flex-1 justify-center bg-sky-700 hover:bg-sky-800 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <span>🔍 依地址搜尋座標</span>
-              </button>
-              <button
-                id="pick-on-map-btn"
-                type="button"
-                class="min-h-[40px] flex-1 justify-center bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <span>📍 在地圖上點選精準位置</span>
-              </button>
-            </div>
-          </div>
+        <div class="fr"><label for="field-city">露營區地點</label>
+          <select id="field-city" required><option value="">請選擇縣市</option></select>
+          <select id="field-district" aria-label="鄉鎮市區" required><option value="">請先選縣市</option></select>
         </div>
-
-        <div class="p-3 bg-amber-50 border-2 border-amber-400 rounded-xl">
-          <label for="field-paste-coord" class="block text-sm font-bold text-stone-800 mb-1">露營區座標（精確定位）</label>
-          <input type="text" id="field-paste-coord" placeholder="23.04180991719754, 120.66712987262224" class="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm bg-white border border-stone-300 rounded-xl" />
-          <p id="paste-coord-hint" class="mt-1 text-xs font-bold" aria-live="polite"></p>
+        <div class="fr"><label for="field-address">露營區地址</label>
+          <input type="text" id="field-address" placeholder="請輸入完整露營區地址" required />
         </div>
-
-        <!-- 6）露營區電話（選填，有輸入才顯示並可點擊撥打） -->
-        <div>
-          <label for="field-phone" class="block text-sm font-bold text-stone-700 mb-1">
-            露營區電話
-          </label>
-          <input
-            type="tel"
-            id="field-phone"
-            placeholder="輸入電話後可點擊撥打（可留空）"
-            class="w-full min-h-[44px] px-3.5 py-2 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm"
-          />
+        <div class="fr"><label for="field-paste-coord">露營區座標</label>
+          <input type="text" id="field-paste-coord" placeholder="23.04180991719754, 120.66712987262224" />
         </div>
-
-        <!-- 7）備註（移除多餘提示語，預設顯示3行高度，支援自行往下拉長與斷行自動延伸） -->
-        <div>
-          <label for="field-notes" class="block text-sm font-bold text-stone-700 mb-1">
-            備註
-          </label>
-          <textarea
-            id="field-notes"
-            rows="3"
-            class="note-auto-box min-h-[84px] px-3.5 py-2.5 border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 text-base sm:text-sm bg-amber-50/40"
-          ></textarea>
+        <p id="paste-coord-hint" class="text-xs font-bold" aria-live="polite"></p>
+        <div class="fr"><label for="field-phone">露營區電話</label>
+          <input type="tel" id="field-phone" placeholder="輸入電話後可點擊撥打（可留空）" />
         </div>
-
-        <!-- 確定與取消按鈕 -->
-        <div class="pt-3 border-t border-stone-200 flex items-center justify-end gap-3">
-          <button
-            id="cancel-modal-btn"
-            type="button"
-            class="min-h-[46px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-semibold text-sm hover:bg-stone-100 active:scale-95 transition cursor-pointer"
-          >
-            取消
-          </button>
-          <button
-            type="submit"
-            id="btn-submit-form"
-            class="min-h-[46px] flex-1 sm:flex-none px-7 py-2.5 rounded-xl bg-[#1b4332] hover:bg-[#2d6a4f] active:scale-95 text-white font-bold text-sm shadow-md transition cursor-pointer"
-          >
-            確定
-          </button>
+        <div><label for="field-notes" class="block text-sm font-bold mb-1">備註</label>
+          <textarea id="field-notes" rows="3" class="w-full border border-stone-300 rounded-xl p-2 text-base sm:text-sm" style="min-height:84px;resize:vertical"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-stone-200">
+          <button id="cancel-modal-btn" type="button" class="px-4 py-2 text-sm font-bold border border-stone-300 rounded-xl cursor-pointer">取消</button>
+          <button type="submit" id="btn-submit-form" class="px-6 py-2 text-sm font-bold text-white bg-[#1b4332] rounded-xl cursor-pointer">確定</button>
         </div>
       </form>
     </div>
@@ -1117,25 +994,12 @@
 
     // 建立自訂露營帳篷小圖示 SVG
     function createCampingTentIcon(record, isActive = false) {
-      const nthLabel = `第${escapeHtml(record.nth)}露`;
-      const svgHtml = `
-        <div class="tent-pin-wrapper ${isActive ? 'active-pin' : ''}">
-          <div class="tent-badge-label">${nthLabel} · ${escapeHtml(record.name)}</div>
-          <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 3px 4px rgba(0,0,0,0.35));">
-            <circle cx="24" cy="24" r="21" fill="${isActive ? '#d97706' : '#1b4332'}" stroke="#ffffff" stroke-width="3"/>
-            <path d="M24 11L10 34H38L24 11Z" fill="#fbbf24" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
-            <path d="M24 21L18.5 34H29.5L24 21Z" fill="#78350f"/>
-            <path d="M10 34H38" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-        </div>
-      `;
-
       return L.divIcon({
         className: "custom-tent-marker",
-        html: svgHtml,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
-        popupAnchor: [0, -44]
+        html: `<div style="width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:2px solid #fff;background:${isActive ? '#d97706' : '#1b4332'};color:#fff;font:bold 11px/20px sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.4)">${escapeHtml(record.nth)}</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -14]
       });
     }
 
@@ -1471,6 +1335,38 @@
     // =========================================================================
     // 7. 渲染左頁面露營資料卡片清單（已依露營日期由近到遠排序）
     // =========================================================================
+    // 備註：只保留安全的 HTML 標籤，網址自動轉成連結
+    function renderNotesHtml(text) {
+      const body = new DOMParser().parseFromString(text, "text/html").body;
+      const allow = /^(A|B|STRONG|I|EM|U|S|BR|P|DIV|SPAN|UL|OL|LI|H3|H4|HR|MARK|IMG)$/;
+      const link = (href, label) => `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline">${label}</a>`;
+      const walk = (node, inLink) => Array.from(node.childNodes).map(n => {
+        if (n.nodeType === 3) {
+          return n.textContent.split(/((?:https?:\/\/|www\.)[A-Za-z0-9\-._~:\/?#\[\]@!$&'()*+,;=%]+)/).map((part, i) =>
+            i % 2 && !inLink ? link(part.startsWith("www.") ? "https://" + part : part, escapeHtml(part)) : escapeHtml(part)).join("");
+        }
+        if (n.nodeType !== 1 || /^(SCRIPT|STYLE|IFRAME|OBJECT|TEMPLATE)$/.test(n.tagName)) return "";
+        const tag = n.tagName;
+        const inner = walk(n, inLink || tag === "A");
+        if (!allow.test(tag)) return inner;
+        if (tag === "A") {
+          const href = n.getAttribute("href") || "";
+          return /^(https?:|mailto:|tel:)/i.test(href) ? link(href, inner) : inner;
+        }
+        if (tag === "IMG") {
+          const src = n.getAttribute("src") || "";
+          return /^https:/i.test(src) ? `<img src="${escapeHtml(src)}" alt="" style="max-width:100%">` : "";
+        }
+        const t = tag.toLowerCase();
+        return tag === "BR" || tag === "HR" ? `<${t}>` : `<${t}>${inner}</${t}>`;
+      }).join("");
+      return walk(body, false);
+    }
+
+    document.addEventListener("click", e => {
+      document.querySelectorAll(".card-menu[open]").forEach(m => { if (!m.contains(e.target)) m.open = false; });
+    }, true);
+
     function renderRecordsList() {
       const container = document.getElementById("records-container");
       const keyword = document.getElementById("search-input").value.trim().toLowerCase();
@@ -1507,129 +1403,36 @@
       }
 
       container.innerHTML = filtered.map(rec => {
-        const isSelected = rec.id === activeRecordId;
-        const navUrl = getGoogleNavUrl(rec);
-        const hasPhone = rec.phone && rec.phone.trim().length > 0;
-        const hasNotes = rec.notes && rec.notes.trim().length > 0;
-        const isNoteOpen = expandedNotes.has(rec.id);
-        const dateRangeText = formatCampingDateRange(rec);
-
+        const phone = (rec.phone || "").trim();
+        const notes = (rec.notes || "").trim();
+        const open = expandedNotes.has(rec.id);
+        const item = "block w-full px-3 py-2 text-left whitespace-nowrap hover:bg-stone-100 cursor-pointer";
         return `
-          <article
-            id="card-${rec.id}"
-            onclick="focusRecordOnMap('${rec.id}')"
-            class="record-card bg-white rounded-2xl p-4 border-2 transition-all cursor-pointer shadow-xs hover:shadow-md ${
-              isSelected
-                ? 'border-amber-500 ring-2 ring-amber-200 bg-amber-50/20'
-                : 'border-stone-200 hover:border-emerald-500'
-            }"
-          >
-            <!-- 第一列：第幾露 + 夜衝標籤 + 編輯/刪除按鈕 -->
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="bg-[#1b4332] text-white text-xs font-bold px-2.5 py-1 rounded-lg tracking-wide">
-                  第${escapeHtml(rec.nth)}露
-                </span>
-                ${rec.nightRush ? `
-                  <span class="bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-2.5 py-0.5 rounded-full">
-                    夜衝
-                  </span>
-                ` : ''}
-              </div>
-
-              <div class="flex items-center gap-1" onclick="event.stopPropagation()">
-                <button
-                  type="button"
-                  onclick="openEditModal('${rec.id}')"
-                  title="編輯此筆資料"
-                  class="min-w-[38px] min-h-[38px] flex items-center justify-center text-stone-500 hover:text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100 rounded-xl transition cursor-pointer"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onclick="askDeleteRecord('${rec.id}')"
-                  title="刪除此筆資料"
-                  class="min-w-[38px] min-h-[38px] flex items-center justify-center text-stone-500 hover:text-red-600 hover:bg-red-50 active:bg-red-100 rounded-xl transition cursor-pointer"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                  </svg>
-                </button>
-              </div>
+          <article id="card-${rec.id}" onclick="focusRecordOnMap('${rec.id}')"
+            class="record-card bg-white rounded-xl px-3 py-2 border-2 cursor-pointer ${rec.id === activeRecordId ? 'border-amber-500' : 'border-stone-200'}">
+            <div class="flex items-center gap-2">
+              <span class="bg-[#40916c] text-white text-xs px-2 py-0.5 rounded">No.${escapeHtml(rec.nth)}</span>
+              ${rec.nightRush ? '<span class="bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2 rounded-full">夜衝</span>' : ''}
+              <span class="text-xs text-stone-700 bg-stone-100 px-2 py-0.5 rounded">${escapeHtml(formatCampingDateRange(rec))}</span>
+              <details class="card-menu relative ml-auto" onclick="event.stopPropagation()">
+                <summary aria-label="更多" class="list-none w-7 h-7 flex items-center justify-center text-lg font-bold text-stone-500 cursor-pointer">⋮</summary>
+                <div class="absolute right-0 z-20 bg-white border border-stone-200 rounded-lg shadow-lg text-sm">
+                  <button type="button" class="${item}" onclick="openEditModal('${rec.id}')">✏️ 編輯</button>
+                  <button type="button" class="${item}" onclick="askDeleteRecord('${rec.id}')">🗑️ 刪除</button>
+                </div>
+              </details>
             </div>
-
-            <!-- 第二列：露營日期區間 -->
-            <div class="text-xs font-semibold text-stone-600 bg-stone-100 px-2.5 py-1 rounded-md inline-block mb-1.5">
-              📅 ${escapeHtml(dateRangeText)}
+            <div class="flex items-center justify-between gap-2 my-0.5">
+              <h3 class="text-base font-bold text-stone-900">${escapeHtml(rec.name)}</h3>
+              <span class="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 rounded-full shrink-0">${escapeHtml(rec.city)} ${escapeHtml(rec.district)}</span>
             </div>
-
-            <!-- 第三列：露營區名稱 + 露營區地點（縣市區鄉鎮市） -->
-            <div class="flex items-baseline justify-between gap-2 mb-2.5">
-              <h3 class="text-lg font-bold text-stone-900 tracking-tight">
-                ${escapeHtml(rec.name)}
-              </h3>
-              <span class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full shrink-0">
-                ${escapeHtml(rec.city)} ${escapeHtml(rec.district)}
-              </span>
-            </div>
-
-            <!-- 第四列：露營區地址 + 一鍵 Google 導航 -->
-            <div class="bg-stone-50 rounded-xl p-2.5 border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div class="text-xs text-stone-700 leading-relaxed">
-                <span class="font-semibold text-stone-500">露營區地址：</span>${escapeHtml(rec.address)}
-              </div>
-              <a
-                href="${navUrl}"
-                target="_blank"
-                rel="noopener noreferrer"
-                onclick="event.stopPropagation()"
-                class="min-h-[38px] justify-center shrink-0 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs flex items-center gap-1 transition"
-              >
-                <span>🧭 Google 導航</span>
-              </a>
-            </div>
-
-            <!-- 第五列：露營區電話（選填，有輸入才顯示，點擊可撥打；沒輸入則完全不顯示） -->
-            ${hasPhone ? `
-              <div class="mt-2.5 flex items-center gap-2" onclick="event.stopPropagation()">
-                <a
-                  href="tel:${escapeHtml(rec.phone.trim())}"
-                  class="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 active:scale-95 border border-emerald-200 px-3.5 py-2 rounded-xl transition"
-                >
-                  <span>📞 露營區電話：${escapeHtml(rec.phone.trim())}</span>
-                </a>
-              </div>
-            ` : ''}
-
-            <!-- 第六列：備註（無輸入則完全不顯示；有輸入則平時隱藏並顯示展開符號，點開才看得到） -->
-            ${hasNotes ? `
-              <div class="mt-2.5 pt-2.5 border-t border-stone-100" onclick="event.stopPropagation()">
-                <button
-                  type="button"
-                  onclick="toggleNoteCollapse('${rec.id}')"
-                  aria-label="展開或收合備註"
-                  class="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition cursor-pointer ${
-                    isNoteOpen
-                      ? 'bg-amber-200/80 text-amber-950'
-                      : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
-                  }"
-                >
-                  <span>📝 備註</span>
-                  <span class="inline-block transition-transform duration-200 ${isNoteOpen ? 'rotate-180' : ''}">▼</span>
-                </button>
-
-                ${isNoteOpen ? `
-                  <div class="w-full mt-1.5 p-3 bg-amber-50/90 border border-amber-200 rounded-xl shadow-inner">
-                    <div class="note-auto-box text-xs sm:text-sm text-stone-800 font-medium">${escapeHtml(rec.notes)}</div>
-                  </div>
-                ` : ''}
-              </div>
-            ` : ''}
-          </article>
-        `;
+            ${phone ? `<div class="text-xs py-0.5"><a href="tel:${escapeHtml(phone)}" onclick="event.stopPropagation()" class="text-emerald-800 font-bold">📞 ${escapeHtml(phone)}</a></div>` : ''}
+            ${rec.address ? `<div class="text-xs py-0.5"><a href="${getGoogleNavUrl(rec)}" target="_blank" rel="noopener noreferrer" title="點地址開始導航" onclick="event.stopPropagation()" class="text-stone-700 hover:text-blue-700 hover:underline">🏠 ${escapeHtml(rec.address)}</a></div>` : ''}
+            ${notes ? `<div onclick="event.stopPropagation()" class="text-xs">
+              <button type="button" onclick="toggleNoteCollapse('${rec.id}')" class="py-0.5 text-amber-800 font-bold cursor-pointer">📝 備註 ${open ? '▲' : '▼'}</button>
+              ${open ? `<div class="note-html bg-amber-50 rounded p-2 text-stone-800 whitespace-pre-wrap break-words">${renderNotesHtml(notes)}</div>` : ''}
+            </div>` : ''}
+          </article>`;
       }).join("");
     }
 
@@ -2031,6 +1834,10 @@
           campingRecords
             .filter(r => !known.has(String(r.id)) && !DEFAULT_RECORDS.some(d => d.id === r.id && d.name === r.name && d.notes === r.notes))
             .forEach(r => { records.push(r); put(r); });
+        }
+        if (!title && !snap.metadata.fromCache) {
+          const local = localStorage.getItem(TITLE_STORAGE_KEY);
+          if (local) setDoc(ref(TITLE_ID), { title: local }).catch(fail);
         }
         ready = true;
         localStorage.setItem(DONE_KEY, code);
