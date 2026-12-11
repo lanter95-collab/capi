@@ -53,9 +53,12 @@
     }
     #form-modal .night { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; color: #92400e; }
     @media (max-width: 520px) {
-      #form-modal .fr-date { flex-wrap: wrap; }
-      #form-modal .fr-date input[type=date] { flex: 1 1 40%; }
       #form-modal .fr input:not([type=checkbox]), #form-modal .fr select { font-size: 16px; }
+    }
+
+    @media (max-width: 520px) {
+      #form-modal .fr-date { flex-wrap: nowrap; gap: 4px; }
+      #form-modal .fr-date input[type=date] { flex: 1 1 0; width: 0; min-width: 0; padding: 0 2px; font-size: 12.5px; -webkit-appearance: none; appearance: none; }
     }
 
     /* 自訂捲軸樣式 */
@@ -338,6 +341,10 @@
           <input type="text" id="field-paste-coord" placeholder="23.04180991719754, 120.66712987262224" />
         </div>
         <p id="paste-coord-hint" class="text-xs font-bold" aria-live="polite"></p>
+        <div class="fr flex-wrap"><label>圖片</label>
+          <div id="form-photos" class="flex flex-wrap items-center gap-1"></div>
+          <input type="file" id="field-photo-file" accept="image/*" multiple class="hidden" />
+        </div>
         <div><label for="field-notes" class="block text-sm font-bold mb-1">備註</label>
           <textarea id="field-notes" rows="3" class="w-full border border-stone-300 rounded-xl p-2 text-base sm:text-sm" style="min-height:84px;resize:vertical"></textarea>
         </div>
@@ -540,6 +547,73 @@
     let isMemoryFallback = false;
     // 每次重新整理網頁時，expandedNotes 皆為空集合，確保備註自動收合
     const expandedNotes = new Set();
+    const expandedPhotos = new Set();
+    // Cloudinary 設定（只需要 Cloud name 與 unsigned upload preset，切勿放 API Secret）
+    const CLOUDINARY_CLOUD_NAME = "keloftva";
+    const CLOUDINARY_UPLOAD_PRESET = "equipment";
+    let formPhotos = [];
+    let uploadingCount = 0;
+
+    function thumbsHtml(photos, recordId) {
+      return photos.map((url, i) => `<button type="button" aria-label="看原圖" onclick="openPhoto('${recordId}', ${i})" class="w-6 h-6 flex items-center justify-center cursor-pointer"><img src="${escapeHtml(url)}" alt="" style="width:10px;height:10px;object-fit:cover" /></button>`).join("");
+    }
+
+    function renderFormPhotos() {
+      document.getElementById("form-photos").innerHTML = thumbsHtml(formPhotos, "") +
+        `<button type="button" title="上傳圖片" aria-label="上傳圖片" onclick="document.getElementById('field-photo-file').click()" class="text-xl px-1 cursor-pointer">${uploadingCount ? '⏳' : '☁️'}</button>`;
+    }
+
+    async function uploadPhotos(input) {
+      const files = Array.from(input.files);
+      input.value = "";
+      if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) return showToast("尚未設定 Cloudinary，無法上傳");
+      const target = formPhotos;
+      for (const file of files) {
+        uploadingCount++;
+        renderFormPhotos();
+        try {
+          const data = new FormData();
+          data.append("file", file);
+          data.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+          const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, { method: "POST", body: data });
+          const json = await res.json();
+          if (!res.ok) throw new Error(json.error?.message || res.status);
+          target.push(json.secure_url);
+        } catch (err) {
+          showToast("上傳失敗：" + err.message);
+        }
+        uploadingCount--;
+        renderFormPhotos();
+      }
+    }
+
+    // recordId 為空字串時，代表新增／編輯視窗中的圖片
+    function openPhoto(recordId, index) {
+      const rec = recordId ? campingRecords.find(r => r.id === recordId) : null;
+      const url = (rec ? rec.photos : formPhotos)[index];
+      const box = document.createElement("div");
+      box.style.cssText = "position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px";
+      box.innerHTML = `<img src="${escapeHtml(url)}" alt="原圖" style="max-width:100%;max-height:80%;object-fit:contain" />
+        <div style="display:flex;gap:24px;font-size:24px"><button type="button" data-act="del" aria-label="刪除">🗑️</button><button type="button" data-act="close" aria-label="關閉" style="color:#fff">✕</button></div>`;
+      box.addEventListener("click", e => {
+        e.stopPropagation();
+        const act = e.target.dataset.act;
+        if (act === "del") {
+          if (!confirm("確定刪除這張圖片？")) return;
+          if (rec) {
+            rec.photos = rec.photos.filter(u => u !== url);
+            safeSaveRecords(campingRecords);
+            renderRecordsList();
+            syncAllMarkersToMap();
+          } else {
+            formPhotos.splice(index, 1);
+            renderFormPhotos();
+          }
+        }
+        if (act || e.target === box) box.remove();
+      });
+      document.body.appendChild(box);
+    }
     let activeRecordId = null;
     let pendingDeleteId = null;
 
@@ -718,6 +792,7 @@
       });
 
       // 備註欄位：斷行或輸入時自動向下延伸高度
+      document.getElementById("field-photo-file").addEventListener("change", function () { uploadPhotos(this); });
       const notesTextarea = document.getElementById("field-notes");
       notesTextarea.addEventListener("input", function () {
         autoGrowTextarea(this);
@@ -1071,6 +1146,7 @@
           ${record.address ? `<div><a href="${getGoogleNavUrl(record)}" target="_blank" rel="noopener noreferrer" title="點地址開始導航" class="!text-stone-700">📍 ${escapeHtml(record.address)}</a></div>` : ''}
           ${notes ? `<details><summary class="font-bold text-amber-800 cursor-pointer">📝 備註</summary>
             <div class="note-html bg-amber-50 rounded p-2 mt-1 whitespace-pre-wrap break-words overflow-y-auto" style="max-height:140px;max-width:260px">${renderNotesHtml(notes)}</div></details>` : ''}
+          ${(record.photos || []).length ? `<details><summary class="font-bold text-emerald-800 cursor-pointer">📷 照片</summary><div class="flex flex-wrap gap-1">${thumbsHtml(record.photos, record.id)}</div></details>` : ''}
         </div>
       `;
     }
@@ -1407,8 +1483,17 @@
               <button type="button" onclick="toggleNoteCollapse('${rec.id}')" class="py-0.5 text-amber-800 font-bold cursor-pointer">📝 備註 ${open ? '▲' : '▼'}</button>
               ${open ? `<div class="note-html bg-amber-50 rounded p-2 text-stone-800 whitespace-pre-wrap break-words">${renderNotesHtml(notes)}</div>` : ''}
             </div>` : ''}
+            ${(rec.photos || []).length ? `<div onclick="event.stopPropagation()" class="text-xs">
+              <button type="button" onclick="togglePhotos('${rec.id}')" class="py-0.5 text-emerald-800 font-bold cursor-pointer">📷 照片 ${expandedPhotos.has(rec.id) ? '▲' : '▼'}</button>
+              ${expandedPhotos.has(rec.id) ? `<div class="flex flex-wrap gap-1">${thumbsHtml(rec.photos, rec.id)}</div>` : ''}
+            </div>` : ''}
           </article>`;
       }).join("");
+    }
+
+    function togglePhotos(recordId) {
+      expandedPhotos.has(recordId) ? expandedPhotos.delete(recordId) : expandedPhotos.add(recordId);
+      renderRecordsList();
     }
 
     function toggleNoteCollapse(recordId) {
@@ -1439,6 +1524,8 @@
     // 8. 新增 / 編輯表單開關與送出處理
     // =========================================================================
     function openFormModal() {
+      formPhotos = [];
+      renderFormPhotos();
       const modal = document.getElementById("form-modal");
       if (!modal) return;
 
@@ -1486,6 +1573,8 @@
       document.getElementById("field-address").value = rec.address;
       document.getElementById("field-phone").value = rec.phone || "";
 
+      formPhotos = (rec.photos || []).slice();
+      renderFormPhotos();
       const notesEl = document.getElementById("field-notes");
       notesEl.value = rec.notes || "";
       notesEl.style.height = "";
@@ -1508,6 +1597,7 @@
 
     async function handleFormSubmit(event) {
       event.preventDefault();
+      if (uploadingCount) return showToast("圖片上傳中，請稍候");
 
       const submitBtn = document.getElementById("btn-submit-form");
       const originalBtnText = submitBtn.textContent;
@@ -1565,6 +1655,7 @@
               address,
               phone,
               notes,
+              photos: formPhotos.slice(),
               lat,
               lng,
               pinSource
@@ -1592,6 +1683,7 @@
             address,
             phone,
             notes,
+            photos: formPhotos.slice(),
             lat,
             lng,
             pinSource
