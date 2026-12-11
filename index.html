@@ -315,30 +315,31 @@
         </div>
 
         <div class="fr"><label for="field-nth">第幾露</label>
-          <input type="number" id="field-nth" min="1" max="9999" step="1" inputmode="numeric" placeholder="請填數字" required style="flex:0 0 5.5rem" />
-          <label for="field-name">露營區名稱</label>
-          <input type="text" id="field-name" maxlength="12" placeholder="請輸入露營區名稱" required />
+          <input type="number" id="field-nth" min="1" max="9999" step="1" inputmode="numeric" placeholder="請填數字" required style="flex:0 0 6rem" />
+          <label for="field-night-rush" class="night"><input type="checkbox" id="field-night-rush" />夜衝</label>
+        </div>
+        <div class="fr"><label for="field-name">營區</label>
+          <input type="text" id="field-name" maxlength="12" placeholder="請輸入營區名稱" required />
         </div>
         <div class="fr fr-date">
-          <label for="field-night-rush" class="night"><input type="checkbox" id="field-night-rush" />夜衝</label>
           <label for="field-start-date">露營日期</label>
           <input type="date" id="field-start-date" aria-label="開始日期" required />
           <input type="date" id="field-end-date" aria-label="結束日期" required />
         </div>
-        <div class="fr"><label for="field-city">露營區地點</label>
+        <div class="fr"><label for="field-city">營區地點</label>
           <select id="field-city" required><option value="">請選擇縣市</option></select>
           <select id="field-district" aria-label="鄉鎮市區" required><option value="">請先選縣市</option></select>
         </div>
-        <div class="fr"><label for="field-address">露營區地址</label>
-          <input type="text" id="field-address" placeholder="請輸入完整露營區地址" required />
+        <div class="fr"><label for="field-phone">營區電話</label>
+          <input type="tel" id="field-phone" placeholder="輸入電話後可點擊撥打（可留空）" />
         </div>
-        <div class="fr"><label for="field-paste-coord">露營區座標</label>
+        <div class="fr"><label for="field-address">營區地址</label>
+          <input type="text" id="field-address" placeholder="請輸入完整營區地址" required />
+        </div>
+        <div class="fr"><label for="field-paste-coord">營區座標</label>
           <input type="text" id="field-paste-coord" placeholder="23.04180991719754, 120.66712987262224" />
         </div>
         <p id="paste-coord-hint" class="text-xs font-bold" aria-live="polite"></p>
-        <div class="fr"><label for="field-phone">露營區電話</label>
-          <input type="tel" id="field-phone" placeholder="輸入電話後可點擊撥打（可留空）" />
-        </div>
         <div><label for="field-notes" class="block text-sm font-bold mb-1">備註</label>
           <textarea id="field-notes" rows="3" class="w-full border border-stone-300 rounded-xl p-2 text-base sm:text-sm" style="min-height:84px;resize:vertical"></textarea>
         </div>
@@ -556,13 +557,11 @@
     }
 
     // 格式化露營日期區間（如：2027年1月15日～2027年1月17日）
-    function formatCampingDateRange(record) {
-      const startText = formatChineseDate(record.startDate);
-      const endText = formatChineseDate(record.endDate || record.startDate);
-      if (startText && endText) {
-        return startText === endText ? startText : `${startText}～${endText}`;
-      }
-      return startText || endText || record.date || "";
+    function formatCampingDateRange(rec) {
+      const fmt = d => String(d || "").split("-").map((v, i) => i ? Number(v) : v).join("/");
+      const start = rec.startDate || rec.date || "";
+      const end = rec.endDate || "";
+      return end && end !== start ? `${fmt(start)}~${fmt(end)}` : fmt(start);
     }
 
     // 依露營日期由近到遠排序（最近的日期在上，離現在比較久的日期在下）
@@ -1052,50 +1051,24 @@
     }
 
     function buildPopupHtml(record) {
-      const navUrl = getGoogleNavUrl(record);
-      const dateRangeText = formatCampingDateRange(record);
-      const nightBadgeHtml = record.nightRush
-        ? `<span class="bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold px-2 py-0.5 rounded-full">夜衝</span>`
-        : "";
-
-      const phoneHtml = record.phone && record.phone.trim()
-        ? `<div class="mt-1.5 text-xs">
-             <a href="tel:${escapeHtml(record.phone.trim())}" class="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline">
-               📞 ${escapeHtml(record.phone.trim())} (點擊撥打)
-             </a>
-           </div>`
-        : "";
-
-      const notesHtml = record.notes && record.notes.trim()
-        ? `<div class="mt-2 pt-2 border-t border-stone-200">
-             <div class="text-[11px] font-bold text-stone-500 mb-0.5">備註：</div>
-             <div class="note-auto-box text-xs bg-amber-50 p-1.5 rounded-lg border border-amber-200 text-stone-800">${escapeHtml(record.notes)}</div>
-           </div>`
-        : "";
-
+      const phone = (record.phone || "").trim();
+      const notes = (record.notes || "").trim();
       return `
-        <div class="text-stone-800">
-          <div class="flex items-center gap-1.5 mb-1 flex-wrap">
-            <span class="bg-[#1b4332] text-white text-[11px] font-bold px-2 py-0.5 rounded-full">第${escapeHtml(record.nth)}露</span>
-            ${nightBadgeHtml}
+        <div class="text-stone-800 text-xs space-y-1">
+          <div class="flex items-center gap-1.5 pr-5">
+            <span class="bg-[#1b4332] text-white font-bold px-2 py-0.5 rounded-full">第${escapeHtml(record.nth)}露</span>
+            ${record.nightRush ? '<span class="bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2 rounded-full">夜衝</span>' : ''}
+            <button type="button" onclick="startRelocateSingleRecord('${record.id}')" title="修改座標" aria-label="修改座標" class="ml-auto text-base cursor-pointer">🎯</button>
           </div>
-          <div class="text-xs text-stone-500 font-semibold mb-0.5">📅 ${escapeHtml(dateRangeText)}</div>
-          <div class="text-base font-bold text-stone-900">${escapeHtml(record.name)}</div>
-          <div class="text-xs font-semibold text-emerald-800 mt-0.5">📍 ${escapeHtml(record.city)} ${escapeHtml(record.district)}</div>
-          <div class="text-xs text-stone-600 mt-0.5">${escapeHtml(record.address)}</div>
-          ${phoneHtml}
-          ${notesHtml}
-          <div class="mt-3 pt-2 border-t border-stone-100 flex items-center gap-2">
-            <a href="${navUrl}" target="_blank" rel="noopener noreferrer"
-               class="flex-1 text-center bg-blue-600 hover:bg-blue-700 !text-white text-xs font-bold py-1.5 px-2.5 rounded-lg shadow-xs transition">
-              🧭 Google 導航
-            </a>
-            <button type="button" onclick="startRelocateSingleRecord('${record.id}')"
-               class="bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold py-1.5 px-2 rounded-lg transition cursor-pointer"
-               title="在地圖上重新點選此營區的精準位置">
-              🎯 改地標
-            </button>
+          <div>📅 ${escapeHtml(formatCampingDateRange(record))}</div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-base font-bold">${escapeHtml(record.name)}</span>
+            <span class="font-bold text-emerald-800">${escapeHtml(record.city)} ${escapeHtml(record.district)}</span>
           </div>
+          ${phone ? `<div><a href="tel:${escapeHtml(phone)}" class="font-bold">📞 ${escapeHtml(phone)}</a></div>` : ''}
+          ${record.address ? `<div><a href="${getGoogleNavUrl(record)}" target="_blank" rel="noopener noreferrer" title="點地址開始導航" class="!text-stone-700">📍 ${escapeHtml(record.address)}</a></div>` : ''}
+          ${notes ? `<details><summary class="font-bold text-amber-800 cursor-pointer">📝 備註</summary>
+            <div class="note-html bg-amber-50 rounded p-2 mt-1 whitespace-pre-wrap break-words overflow-y-auto" style="max-height:140px;max-width:260px">${renderNotesHtml(notes)}</div></details>` : ''}
         </div>
       `;
     }
