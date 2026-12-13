@@ -192,7 +192,7 @@
         </div>
 
         <!-- 圖示化 匯出 / 匯入 JSON 備份按鈕 -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div id="tool-btns" class="flex items-center gap-1.5 shrink-0">
           <button id="syncBtn" type="button" title="雲端同步" aria-label="雲端同步" class="min-w-[42px] min-h-[42px] bg-[#8fd62a] rounded-xl border border-emerald-500/40 cursor-pointer">☁️</button>
           <button
             id="exportBtn"
@@ -235,10 +235,11 @@
           id="overviewBtn"
           type="button"
           title="檢視台灣全島所有露營點"
-          class="min-h-[42px] px-3 py-2 text-xs font-bold bg-white hover:bg-emerald-50 active:scale-95 text-emerald-900 border border-stone-300 rounded-xl shadow-xs transition shrink-0 cursor-pointer"
+          class="hidden md:block min-h-[42px] px-3 py-2 text-xs font-bold bg-white hover:bg-emerald-50 active:scale-95 text-emerald-900 border border-stone-300 rounded-xl shadow-xs transition shrink-0 cursor-pointer"
         >
           🇹🇼 全台總覽
         </button>
+        <div id="tool-slot" class="md:hidden flex items-center gap-1.5 shrink-0"></div>
       </div>
 
       <!-- 露營資料卡片列表區 -->
@@ -283,7 +284,7 @@
         <button
           id="mobile-overview-btn"
           type="button"
-          class="pointer-events-auto min-h-[46px] bg-white/95 hover:bg-emerald-50 active:scale-95 text-emerald-950 font-bold px-3.5 py-2.5 rounded-2xl shadow-xl border border-stone-300 flex items-center gap-1 text-xs cursor-pointer"
+          class="hidden pointer-events-auto min-h-[46px] bg-white/95 hover:bg-emerald-50 active:scale-95 text-emerald-950 font-bold px-3.5 py-2.5 rounded-2xl shadow-xl border border-stone-300 flex items-center gap-1 text-xs cursor-pointer"
         >
           <span>🇹🇼 全台總覽</span>
         </button>
@@ -308,9 +309,10 @@
           <button id="pick-on-map-btn" type="button"></button>
         </div>
 
-        <div class="fr"><label for="field-nth">第幾露</label>
-          <input type="number" id="field-nth" min="1" max="9999" step="1" inputmode="numeric" placeholder="請填數字" required style="flex:0 0 6rem" />
+        <div class="fr" style="flex-wrap:wrap"><label for="field-nth">第幾露</label>
+          <input type="number" id="field-nth" min="1" max="9999" step="1" inputmode="numeric" placeholder="請填數字" required style="flex:0 0 4.5rem" />
           <label for="field-night-rush" class="night"><input type="checkbox" id="field-night-rush" />夜衝</label>
+          <label for="field-men-camp" class="night" style="background:#eef6fa;border-color:#87bed8;color:#1b4332"><input type="checkbox" id="field-men-camp" />男人露</label>
         </div>
         <div class="fr"><label for="field-name">營區</label>
           <input type="text" id="field-name" maxlength="12" placeholder="請輸入營區名稱" required />
@@ -770,8 +772,23 @@
       });
 
       // 第幾露僅允許輸入數字（過濾非數字字元）
+      const menCampBox = document.getElementById("field-men-camp");
+      menCampBox.addEventListener("change", function () {
+        const nthEl = document.getElementById("field-nth");
+        if (this.checked && !nthEl.value) {
+          // 男人露另外統計：帶入目前男人露的下一個號碼（可自行修改）
+          const editId = document.getElementById("edit-record-id").value;
+          const max = Math.max(0, ...campingRecords.filter(r => r.menCamp && r.id !== editId).map(r => Number(r.nth) || 0));
+          nthEl.value = String(max + 1);
+          nthEl.dataset.auto = "1";
+        } else if (!this.checked && nthEl.dataset.auto === "1") {
+          nthEl.value = "";
+          nthEl.dataset.auto = "";
+        }
+      });
       const nthInput = document.getElementById("field-nth");
       nthInput.addEventListener("input", function () {
+        this.dataset.auto = "";
         this.value = this.value.replace(/[^\d]/g, "").slice(0, 4);
       });
 
@@ -825,6 +842,12 @@
       document.getElementById("mobile-back-list-btn").addEventListener("click", function () {
         switchMobileView("list");
       });
+      // 手機版：雲端同步／匯出／匯入移到搜尋列；桌機版放回標題列
+      const toolBtns = document.getElementById("tool-btns");
+      const toolHome = toolBtns.parentElement;
+      const placeToolBtns = () => (window.innerWidth < 768 ? document.getElementById("tool-slot") : toolHome).appendChild(toolBtns);
+      placeToolBtns();
+      window.addEventListener("resize", placeToolBtns);
       document.getElementById("mobile-overview-btn").addEventListener("click", function () {
         resetMapOverview(false);
       });
@@ -1063,7 +1086,7 @@
         className: "custom-tent-marker",
         html: `<div style="position:relative;width:34px;height:23px">
           <img src="${TENT_IMG}" alt="" draggable="false" style="width:34px;height:23px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))${isActive ? ' drop-shadow(0 0 4px #f59e0b)' : ''}" />
-          <span style="position:absolute;top:-7px;right:-7px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:${isActive ? '#d97706' : '#b7ff4a'};color:${isActive ? '#fff' : '#1b4332'};font:bold 10px/16px sans-serif;text-align:center">${escapeHtml(record.nth)}</span>
+          <span style="position:absolute;top:-7px;right:-7px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:${isActive ? '#d97706' : (record.menCamp ? '#87bed8' : '#b7ff4a')};color:${isActive ? '#fff' : '#1b4332'};font:bold 10px/16px sans-serif;text-align:center">${escapeHtml(record.nth)}</span>
         </div>`,
         iconSize: [34, 23],
         iconAnchor: [17, 11],
@@ -1115,7 +1138,7 @@
       return `
         <div class="text-stone-800 text-xs space-y-1">
           <div class="flex items-center gap-1.5 pr-5">
-            <span class="bg-[#b7ff4a] text-[#1b4332] font-bold px-2 py-0.5 rounded-full">第${escapeHtml(record.nth)}露</span>
+            <span class="${record.menCamp ? 'bg-[#87bed8]' : 'bg-[#b7ff4a]'} text-[#1b4332] font-bold px-2 py-0.5 rounded-full">第${escapeHtml(record.nth)}露</span>
             ${record.nightRush ? '<span class="bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2 rounded-full">夜衝</span>' : ''}
             <button type="button" onclick="startRelocateSingleRecord('${record.id}')" title="修改座標" aria-label="修改座標" class="ml-auto text-base cursor-pointer">🎯</button>
           </div>
@@ -1430,7 +1453,7 @@
           <article id="card-${rec.id}" onclick="focusRecordOnMap('${rec.id}')"
             class="record-card bg-white rounded-xl px-3 py-2 border-2 cursor-pointer ${rec.id === activeRecordId ? 'border-amber-500' : 'border-stone-200'}">
             <div class="flex items-center gap-2">
-              <span class="bg-[#40916c] text-white text-xs px-2 py-0.5 rounded">No.${escapeHtml(rec.nth)}</span>
+              <span class="${rec.menCamp ? 'bg-[#87bed8] text-[#1b4332]' : 'bg-[#40916c] text-white'} text-xs px-2 py-0.5 rounded">No.${escapeHtml(rec.nth)}</span>
               ${rec.nightRush ? '<span class="bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2 rounded-full">夜衝</span>' : ''}
               <span class="text-xs text-stone-700 bg-stone-100 px-2 py-0.5 rounded">${escapeHtml(formatCampingDateRange(rec))}</span>
               <details class="card-menu relative ml-auto" onclick="event.stopPropagation()">
@@ -1510,6 +1533,8 @@
       document.getElementById("field-start-date").value = todayIso;
       document.getElementById("field-end-date").value = todayIso;
       document.getElementById("field-night-rush").checked = false;
+      document.getElementById("field-men-camp").checked = false;
+      document.getElementById("field-nth").dataset.auto = "";
       document.getElementById("paste-coord-hint").textContent = "";
 
       const notesEl = document.getElementById("field-notes");
@@ -1535,6 +1560,8 @@
       document.getElementById("field-start-date").value = rec.startDate || rec.date || "";
       document.getElementById("field-end-date").value = rec.endDate || rec.startDate || rec.date || "";
       document.getElementById("field-night-rush").checked = Boolean(rec.nightRush);
+      document.getElementById("field-men-camp").checked = Boolean(rec.menCamp);
+      document.getElementById("field-nth").dataset.auto = "";
       document.getElementById("field-name").value = rec.name;
       document.getElementById("field-city").value = rec.city;
       onCityChange(rec.district);
@@ -1582,6 +1609,7 @@
           endDate = startDate;
         }
         const nightRush = document.getElementById("field-night-rush").checked;
+        const menCamp = document.getElementById("field-men-camp").checked;
         const name = document.getElementById("field-name").value.trim();
         const city = document.getElementById("field-city").value;
         const district = document.getElementById("field-district").value;
@@ -1617,6 +1645,7 @@
               startDate,
               endDate,
               nightRush,
+              menCamp,
               name,
               city,
               district,
@@ -1645,6 +1674,7 @@
             startDate,
             endDate,
             nightRush,
+            menCamp,
             name,
             city,
             district,
