@@ -257,13 +257,6 @@
           <span id="map-status-text" class="text-xs sm:text-sm font-bold text-emerald-950 truncate"></span>
         </div>
 
-        <div class="flex items-center gap-2 pointer-events-auto ml-auto">
-          <button
-            id="btn-toggle-pick-pin"
-            type="button" title="修正地標" aria-label="修正地標"
-            class="w-9 h-9 ml-auto bg-white/95 border border-stone-300 rounded-xl shadow-md text-lg flex items-center justify-center cursor-pointer"
-          >📍</button>
-        </div>
       </div>
 
       <!-- 點選地標模式提示橫幅 -->
@@ -820,7 +813,6 @@
       });
 
       // 地圖點選地標模式按鈕事件
-      document.getElementById("btn-toggle-pick-pin").addEventListener("click", toggleQuickPinMode);
       document.getElementById("cancel-pick-btn").addEventListener("click", cancelPinPickMode);
 
       // 手機版分頁切換與返回按鈕事件
@@ -1091,7 +1083,7 @@
         const isActive = record.id === activeRecordId;
         const marker = L.marker([record.lat, record.lng], {
           icon: createCampingTentIcon(record, isActive),
-          draggable: true
+          draggable: false
         }).addTo(map);
 
         marker.bindPopup(buildPopupHtml(record));
@@ -1101,16 +1093,6 @@
           highlightCardInList(record.id);
           updateMarkerIconsState();
           document.getElementById("map-status-text").textContent = `第${record.nth}露｜${record.city}${record.district} - ${record.name}`;
-        });
-
-        marker.on("dragend", (event) => {
-          const newPos = event.target.getLatLng();
-          record.lat = +newPos.lat.toFixed(6);
-          record.lng = +newPos.lng.toFixed(6);
-          record.pinSource = "manual";
-          safeSaveRecords(campingRecords);
-          marker.setPopupContent(buildPopupHtml(record));
-          showToast(`已微調「${record.name}」的精準地標位置！`);
         });
 
         markersMap[record.id] = marker;
@@ -1342,19 +1324,6 @@
       document.getElementById("pin-pick-banner").classList.remove("hidden");
     }
 
-    function toggleQuickPinMode() {
-      if (!map) return;
-      if (isPinPickingMode) {
-        cancelPinPickMode();
-        return;
-      }
-      isPinPickingMode = true;
-      pinPickPurpose = "quick";
-      document.getElementById("taiwan-map").classList.add("picking-cursor");
-      document.getElementById("pin-pick-banner").classList.remove("hidden");
-      document.getElementById("btn-toggle-pick-pin").classList.add("bg-amber-400", "border-amber-600");
-    }
-
     function startRelocateSingleRecord(recordId) {
       if (!map) return;
       activeRecordId = recordId;
@@ -1380,7 +1349,6 @@
       const mapEl = document.getElementById("taiwan-map");
       if (mapEl) mapEl.classList.remove("picking-cursor");
       document.getElementById("pin-pick-banner").classList.add("hidden");
-      document.getElementById("btn-toggle-pick-pin").classList.remove("bg-amber-400", "border-amber-600");
     }
 
     // =========================================================================
