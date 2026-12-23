@@ -38,7 +38,7 @@
 
     #app-main-title { touch-action: manipulation; }
 
-    #addBtn, #syncBtn, #syncBtn ~ button, #syncBtn ~ label {
+    #addBtn, #memoBtn, #syncBtn, #syncBtn ~ button, #syncBtn ~ label {
       width: 32px; height: 32px; min-width: 32px !important; min-height: 32px !important; padding: 0 !important;
       display: inline-flex; align-items: center; justify-content: center; font-size: 14px; border-radius: 8px;
     }
@@ -193,6 +193,7 @@
 
         <!-- 圖示化 匯出 / 匯入 JSON 備份按鈕 -->
         <div id="tool-btns" class="flex items-center gap-1.5 shrink-0">
+          <button id="memoBtn" type="button" title="營區筆記" aria-label="營區筆記" class="min-w-[42px] min-h-[42px] bg-[#8fd62a] rounded-xl border border-emerald-500/40 cursor-pointer">📓</button>
           <button id="syncBtn" type="button" title="雲端同步" aria-label="雲端同步" class="min-w-[42px] min-h-[42px] bg-[#8fd62a] rounded-xl border border-emerald-500/40 cursor-pointer">☁️</button>
           <button
             id="exportBtn"
@@ -291,6 +292,17 @@
       </div>
     </section>
   </main>
+
+  <div id="memo-modal" class="hidden fixed inset-0 z-[9999] bg-black/55 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="bg-[#b7ff4a] text-[#1b4332] px-3 py-2 flex items-center gap-2 shrink-0">
+        <button id="memo-add-btn" type="button" title="新增" aria-label="新增" class="w-9 h-9 text-xl cursor-pointer">➕</button>
+        <h2 class="font-bold flex-1">📓 營區筆記</h2>
+        <button id="memo-close-btn" type="button" aria-label="關閉" class="w-9 h-9 cursor-pointer">✕</button>
+      </div>
+      <div id="memo-list" class="overflow-y-auto min-h-0 p-2 text-sm"></div>
+    </div>
+  </div>
 
   <div id="form-modal" class="hidden fixed inset-0 z-[9999] bg-black/55 flex items-center justify-center p-3">
     <div class="bg-white rounded-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
@@ -718,6 +730,109 @@
       }
     }
 
+    // ===== 營區筆記（縣市／地區／營區／網址）=====
+    const MEMO_KEY = "camping_memos_v1";
+    const CITY_ORDER = ["高雄市","屏東縣","台南市","嘉義縣","嘉義市","雲林縣","彰化縣","南投縣","台中市","苗栗縣","新竹縣","新竹市","桃園市","新北市","台北市","基隆市","宜蘭縣","花蓮縣","台東縣","澎湖縣","金門縣","連江縣"];
+    let campingMemos = [];
+    try { campingMemos = JSON.parse(localStorage.getItem(MEMO_KEY) || "[]"); } catch (e) {}
+    let memoDraft = null;
+    const memoEditing = new Set();
+
+    function saveMemos() {
+      try { localStorage.setItem(MEMO_KEY, JSON.stringify(campingMemos)); } catch (e) {}
+      if (window.cloudPushMemo) window.cloudPushMemo();
+    }
+    function applyCloudMemos(list) {
+      campingMemos = list;
+      try { localStorage.setItem(MEMO_KEY, JSON.stringify(campingMemos)); } catch (e) {}
+      renderMemos();
+    }
+    const shortName = t => (t.length > 2 ? t.replace(/[市縣區鄉鎮]$/, "") : t);
+    const cityRank = c => { const i = CITY_ORDER.indexOf(c); return i < 0 ? 99 : i; };
+    const memoUrl = u => { u = (u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u; };
+
+    function memoOptions(list, selected, placeholder) {
+      return `<option value="">${placeholder}</option>` + list.map(v => `<option value="${escapeHtml(v)}" ${v === selected ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
+    }
+    function memoEditRow(m, isDraft) {
+      const dists = TAIWAN_DATA[m.city] ? TAIWAN_DATA[m.city].districts : [];
+      const b = "w-7 h-7 shrink-0 cursor-pointer";
+      return `<div class="memo-row flex flex-wrap items-center gap-1 py-1 border-b border-stone-200 bg-amber-50" data-id="${m.id}">
+        <select data-f="city" onchange="memoCityChange(this)" class="h-8 w-20 border border-stone-300 rounded-lg text-xs bg-white">${memoOptions(Object.keys(TAIWAN_DATA), m.city, "縣市")}</select>
+        <select data-f="district" class="h-8 w-20 border border-stone-300 rounded-lg text-xs bg-white">${memoOptions(dists, m.district, "地區")}</select>
+        <input data-f="name" value="${escapeHtml(m.name)}" placeholder="營區" style="width:11ch" class="h-8 px-1.5 border border-stone-300 rounded-lg text-xs" />
+        <input data-f="url" value="${escapeHtml(m.url)}" placeholder="網址🔗" aria-label="網址" style="width:7ch" class="h-8 px-1.5 border border-stone-300 rounded-lg text-xs" />
+        <button type="button" title="完成" onclick="memoSave('${m.id}')" class="${b}">✅</button>
+        <button type="button" title="${isDraft ? '取消' : '刪除整行'}" onclick="memoDelete('${m.id}')" class="${b} font-bold text-red-600 text-lg">−</button>
+      </div>`;
+    }
+    function memoViewRow(m) {
+      const url = memoUrl(m.url);
+      const name = url
+        ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline">${escapeHtml(m.name)}</a>`
+        : escapeHtml(m.name);
+      return `<div class="memo-row flex items-start gap-1 py-0.5 pl-3 border-b border-stone-100">
+        <span class="shrink-0 text-stone-600">${escapeHtml(m.district)}/</span>
+        <span class="flex-1 min-w-0 break-all">${name}</span>
+        <button type="button" title="編輯" onclick="memoStartEdit('${m.id}')" class="shrink-0 cursor-pointer">✏️</button>
+      </div>`;
+    }
+    function renderMemos() {
+      const box = document.getElementById("memo-list");
+      const sorted = campingMemos.slice().sort((a, b) =>
+        cityRank(a.city) - cityRank(b.city) || a.city.localeCompare(b.city, "zh-Hant") ||
+        a.district.localeCompare(b.district, "zh-Hant") || a.name.localeCompare(b.name, "zh-Hant"));
+      let lastCity = null;
+      const rows = sorted.map(m => {
+        const head = m.city !== lastCity
+          ? `<div class="${lastCity === null ? "" : "mt-4 "}font-bold text-emerald-900 border-b-2 border-emerald-300">${escapeHtml(m.city)}</div>` : "";
+        lastCity = m.city;
+        return head + (memoEditing.has(m.id) ? memoEditRow(m, false) : memoViewRow(m));
+      }).join("");
+      box.innerHTML = (memoDraft ? memoEditRow(memoDraft, true) + (rows ? '<div class="h-3"></div>' : "") : "") + rows ||
+        '<p class="text-center text-stone-400 py-6">按左上角 ➕ 新增</p>';
+    }
+    function memoCityChange(sel) {
+      const d = sel.parentElement.querySelector('[data-f="district"]');
+      d.innerHTML = memoOptions(TAIWAN_DATA[sel.value] ? TAIWAN_DATA[sel.value].districts : [], "", "地區");
+    }
+    function memoOpen(btn) {
+      const u = memoUrl(btn.parentElement.querySelector('[data-f="url"]').value);
+      if (u) window.open(u, "_blank", "noopener"); else showToast("請先貼上網址");
+    }
+    function memoStartEdit(id) { memoEditing.add(id); renderMemos(); }
+    function memoSave(id) {
+      const row = document.querySelector(`.memo-row[data-id="${id}"]`);
+      const v = f => row.querySelector(`[data-f="${f}"]`).value.trim();
+      const data = { id, city: v("city"), district: v("district"), name: v("name"), url: v("url") };
+      if (!data.city || !data.district || !data.name) return showToast("縣市、地區、營區都要填");
+      if (memoDraft && memoDraft.id === id) { campingMemos.push(data); memoDraft = null; }
+      else campingMemos = campingMemos.map(m => (m.id === id ? data : m));
+      memoEditing.delete(id);
+      saveMemos();
+      renderMemos();
+    }
+    function memoDelete(id) {
+      if (memoDraft && memoDraft.id === id) memoDraft = null;
+      else {
+        if (!confirm("確定刪除這一行？")) return;
+        campingMemos = campingMemos.filter(m => m.id !== id);
+        memoEditing.delete(id);
+        saveMemos();
+      }
+      renderMemos();
+    }
+    function initMemoUI() {
+      const modal = document.getElementById("memo-modal");
+      document.getElementById("memoBtn").addEventListener("click", () => { renderMemos(); modal.classList.remove("hidden"); });
+      document.getElementById("memo-close-btn").addEventListener("click", () => modal.classList.add("hidden"));
+      document.getElementById("memo-add-btn").addEventListener("click", () => {
+        if (!memoDraft) memoDraft = { id: "memo_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), city: "", district: "", name: "", url: "" };
+        renderMemos();
+        document.getElementById("memo-list").scrollTop = 0;
+      });
+    }
+
     // 安全寫入儲存資料
     function safeSaveRecords(records) {
       const sorted = sortRecordsByDateDesc(records);
@@ -842,6 +957,8 @@
       document.getElementById("mobile-back-list-btn").addEventListener("click", function () {
         switchMobileView("list");
       });
+      initMemoUI();
+
       // 手機版：雲端同步／匯出／匯入移到搜尋列；桌機版放回標題列
       const toolBtns = document.getElementById("tool-btns");
       const toolHome = toolBtns.parentElement;
@@ -1889,8 +2006,10 @@
         const records = [];
         let title = "";
         known.clear();
+        const memos = [];
         snap.forEach(d => {
           if (d.id === TITLE_ID) { title = d.data().title; return; }
+          if (d.id.startsWith("memo_")) { memos.push(d.data()); known.set(d.id, JSON.stringify(d.data())); return; }
           records.push(d.data());
           known.set(d.id, JSON.stringify(d.data()));
         });
@@ -1899,6 +2018,7 @@
           campingRecords
             .filter(r => !known.has(String(r.id)) && !DEFAULT_RECORDS.some(d => d.id === r.id && d.name === r.name && d.notes === r.notes))
             .forEach(r => { records.push(r); put(r); });
+          campingMemos.filter(m => !known.has(m.id)).forEach(m => { memos.push(m); put(m); });
         }
         if (!title && !snap.metadata.fromCache) {
           const local = localStorage.getItem(TITLE_STORAGE_KEY);
@@ -1907,6 +2027,7 @@
         ready = true;
         localStorage.setItem(DONE_KEY, code);
         applyCloudData(records, title);
+        applyCloudMemos(memos);
         btn.textContent = snap.metadata.fromCache || snap.metadata.hasPendingWrites ? "🔄" : "✅";
       }, fail);
 
@@ -1914,7 +2035,13 @@
         if (!ready) return;
         const ids = new Set(campingRecords.map(r => String(r.id)));
         campingRecords.forEach(put);
-        [...known.keys()].filter(id => !ids.has(id)).forEach(id => { known.delete(id); deleteDoc(ref(id)).catch(fail); });
+        [...known.keys()].filter(id => !id.startsWith("memo_") && !ids.has(id)).forEach(id => { known.delete(id); deleteDoc(ref(id)).catch(fail); });
+      };
+      window.cloudPushMemo = () => {
+        if (!ready) return;
+        const ids = new Set(campingMemos.map(m => m.id));
+        campingMemos.forEach(put);
+        [...known.keys()].filter(id => id.startsWith("memo_") && !ids.has(id)).forEach(id => { known.delete(id); deleteDoc(ref(id)).catch(fail); });
       };
       window.cloudPushTitle = () => { if (ready) setDoc(ref(TITLE_ID), { title: currentAppTitle }).catch(fail); };
     }
